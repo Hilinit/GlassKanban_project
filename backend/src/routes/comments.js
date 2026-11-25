@@ -10,7 +10,9 @@ router.use(requireAuth)
 router.delete('/:id', async (req, res) => {
     const comment = await getCommentForUser(req.params.id, req.user.id)
     if (!comment) return res.status(404).json({ error: 'Şərh tapılmadı' })
-    if (comment.user_id !== req.user.id || !comment.perms.delete_own_comment) return res.status(403).json({ error: 'Öz şərhini silmək icazən yoxdur' })
+    if (comment.my_role !== 'owner' || comment.user_id !== req.user.id || !comment.perms.delete_own_comment) {
+        return res.status(403).json({ error: 'Öz şərhini silmək icazən yoxdur' })
+    }
     await query('DELETE FROM comments WHERE id = $1', [comment.id])
     res.json({ ok: true })
 })

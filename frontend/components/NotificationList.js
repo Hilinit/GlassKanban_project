@@ -1,4 +1,5 @@
 'use client'
+import Link from 'next/link'
 import { api } from '@/lib/api'
 import { timeAgo } from '@/lib/format'
 import { useUI } from '@/components/UIProvider'
@@ -42,7 +43,9 @@ export default function NotificationList({ notifications, onChanged }) {
                             <i className={
                                 n.type === 'invitation' ? 'fa-solid fa-envelope-open-text'
                                     : n.type === 'invitation_accepted' ? 'fa-solid fa-user-check'
-                                        : 'fa-solid fa-user-xmark'
+                                        : n.type === 'invitation_rejected' ? 'fa-solid fa-user-xmark'
+                                            : n.type === 'board_added' ? 'fa-solid fa-table-columns'
+                                                : 'fa-solid fa-list-check'
                             }></i>
                         </div>
                         <div className="notification-body">
@@ -50,8 +53,21 @@ export default function NotificationList({ notifications, onChanged }) {
                                 {n.type === 'invitation' && <>{actor} səni {workspace} workspace-inə qoşulmağa dəvət etdi.</>}
                                 {n.type === 'invitation_accepted' && <>{actor} {workspace} workspace-inə qoşulma sorğusunu <b>qəbul etdi</b>.</>}
                                 {n.type === 'invitation_rejected' && <>{actor} {workspace} workspace-inə qoşulma sorğusunu <b>rədd etdi</b>.</>}
+                                {n.type === 'board_added' && <>{actor} səni <b>{n.board_name || 'board'}</b> lövhəsinə əlavə etdi.</>}
+                                {n.type === 'task_assigned' && <>{actor} səni <b>{n.task_title || 'tapşırıq'}</b> tapşırığına təyin etdi.</>}
                             </p>
-                            <span className="notification-time">{timeAgo(n.created_at)}</span>
+                            <div className="notification-meta">
+                                <span className="notification-time">{timeAgo(n.created_at)}</span>
+                                {n.board_id && (
+                                    <Link
+                                        href={n.task_id ? `/board/${n.board_id}?task=${n.task_id}` : `/board/${n.board_id}`}
+                                        className="notification-link"
+                                        onClick={() => markRead(n)}
+                                    >
+                                        {n.task_id ? 'Tapşırığı aç' : 'Lövhəni aç'} <i className="fa-solid fa-arrow-right"></i>
+                                    </Link>
+                                )}
+                            </div>
 
                             {n.type === 'invitation' && n.membership_status === 'pending' && (
                                 <div className="inline-actions">

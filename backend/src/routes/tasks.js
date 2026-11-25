@@ -4,6 +4,7 @@ const requireAuth = require('../middleware/auth')
 const { getTaskForUser, getColumnForUser, getMembership } = require('../access')
 const { forbid, FULL_NAME } = require('../http')
 const { saveOrder, insertAt } = require('../order')
+const { notify } = require('../notify')
 
 const router = express.Router()
 router.use(requireAuth)
@@ -15,6 +16,7 @@ async function loadTask(taskId) {
     const rows = await query(
         `SELECT t.id, t.column_id, t.title, t.description, t.priority, t.position,
                 to_char(t.due_date, 'YYYY-MM-DD') AS due_date,
+                t.completion_link, t.completion_note,
                 t.assignee_id, ${FULL_NAME('u')} AS assignee_name, u.avatar_url AS assignee_avatar_url,
                 (SELECT COUNT(*) FROM comments WHERE task_id = t.id)::int AS comment_count
          FROM tasks t
@@ -27,7 +29,7 @@ async function loadTask(taskId) {
 
 // Göndərilən məlumatı yoxlayır. `existing` varsa, göndərilməyən sahələr köhnə qiymətini saxlayır.
 // Qaytarır: { error } və ya { values }
-async function validateTaskInput(body, workspaceId, existing) {
+async function validateTaskInput(body, workspaceId, existing, boardId = existing?.board_id) {
     const has = (key) => Object.prototype.hasOwnProperty.call(body, key)
 
     const title = has('title') ? String(body.title || '').trim() : existing.title
@@ -51,6 +53,13 @@ async function validateTaskInput(body, workspaceId, existing) {
         if (assignee_id) {
             const member = await getMembership(workspaceId, assignee_id)
             if (!member) return { error: 'Təyin olunan şəxs bu workspace-in üzvü deyil' }
+            if (boardId) {
+                const rows = await query(
+                    'SELECT 1 FROM board_members WHERE board_id = $1 AND user_id = $2',
+                    [boardId, assignee_id]
+                )
+                if (rows.length === 0) return { error: 'Təyin olunan şəxs bu lövhənin iştirakçısı deyil' }
+            }
         }
     }
 
@@ -77,6 +86,7 @@ router.get('/:id', async (req, res) => {
 router.patch('/:id', async (req, res) => {
     const found = await getTaskForUser(req.params.id, req.user.id)
     if (!found) return res.status(404).json({ error: 'Tapşırıq tapılmadı' })
+    if (found.my_role !== 'owner') return forbid(res)
 
     const has = (key) => Object.prototype.hasOwnProperty.call(req.body, key)
     const editsTask = ['title', 'description', 'priority', 'due_date'].some(has)
@@ -87,13 +97,54 @@ router.patch('/:id', async (req, res) => {
         (!editsTask && !changesAssignee)
     ) return forbid(res)
 
-    const { error, values } = await validateTaskInput(req.body, found.workspace_id, found)
+    const { error, values } = await validateTaskInput(req.body, found.workspace_id, found, found.board_id)
     if (error) return res.status(400).json({ error })
 
     await query(
         `UPDATE tasks SET title = $1, description = $2, priority = $3, due_date = $4, assignee_id = $5
          WHERE id = $6`,
         [values.title, values.description, values.priority, values.due_date, values.assignee_id, found.id]
+    )
+    if (changesAssignee && values.assignee_id && values.assignee_id !== found.assignee_id) {
+        await notify(values.assignee_id, found.workspace_id, req.user.id, 'task_assigned', null, found.board_id, found.id)
+    }
+    res.json({ task: await loadTask(found.id) })
+})
+
+// PATCH /api/tasks/:id/completion-evidence  { completion_link?, completion_note? }
+router.patch('/:id/completion-evidence', async (req, res) => {
+    const found = await getTaskForUser(req.params.id, req.user.id)
+    if (!found) return res.status(404).json({ error: 'Tapşırıq tapılmadı' })
+    const body = req.body || {}
+
+    const lastColumn = await query(
+        'SELECT id FROM columns WHERE board_id = $1 ORDER BY position DESC, id DESC LIMIT 1',
+        [found.board_id]
+    )
+    if (lastColumn.length === 0 || lastColumn[0].id !== found.column_id) {
+        return res.status(400).json({ error: 'Link və qeyd yalnız tamamlanmış tapşırığa əlavə edilə bilər' })
+    }
+
+    const link = body.completion_link === undefined ? '' : body.completion_link
+    const note = body.completion_note === undefined ? '' : body.completion_note
+    if (typeof link !== 'string' || link.length > 2000) {
+        return res.status(400).json({ error: 'Link düzgün olmalı və 2000 simvoldan uzun olmamalıdır' })
+    }
+    if (typeof note !== 'string' || note.trim().length > 2000) {
+        return res.status(400).json({ error: 'Qeyd maksimum 2000 simvol ola bilər' })
+    }
+    if (link.trim()) {
+        try {
+            const parsed = new URL(link.trim())
+            if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('Unsupported protocol')
+        } catch {
+            return res.status(400).json({ error: 'Link http:// və ya https:// ilə başlamalıdır' })
+        }
+    }
+
+    await query(
+        'UPDATE tasks SET completion_link = $1, completion_note = $2 WHERE id = $3',
+        [link.trim(), note.trim(), found.id]
     )
     res.json({ task: await loadTask(found.id) })
 })
@@ -104,7 +155,7 @@ router.patch('/:id/move', async (req, res) => {
     const found = await getTaskForUser(req.params.id, req.user.id)
     if (!found) return res.status(404).json({ error: 'Tapşırıq tapılmadı' })
 
-    if (!found.perms.move_task) return forbid(res)
+    if (found.my_role === 'owner' && !found.perms.move_task) return forbid(res)
 
     const targetColumn = await getColumnForUser(req.body.column_id, req.user.id)
     if (!targetColumn || targetColumn.board_id !== found.board_id) {
@@ -141,7 +192,7 @@ router.delete('/:id', async (req, res) => {
     const found = await getTaskForUser(req.params.id, req.user.id)
     if (!found) return res.status(404).json({ error: 'Tapşırıq tapılmadı' })
 
-    if (!found.perms.delete_task) return forbid(res)
+    if (found.my_role !== 'owner' || !found.perms.delete_task) return forbid(res)
 
     await query('DELETE FROM tasks WHERE id = $1', [found.id])
     res.json({ ok: true })
@@ -151,8 +202,6 @@ router.delete('/:id', async (req, res) => {
 router.post('/:id/comments', async (req, res) => {
     const found = await getTaskForUser(req.params.id, req.user.id)
     if (!found) return res.status(404).json({ error: 'Tapşırıq tapılmadı' })
-    if (!found.perms.comment) return forbid(res)
-
     const text = (req.body.text || '').trim()
     if (!text) return res.status(400).json({ error: 'Şərh boş ola bilməz' })
 

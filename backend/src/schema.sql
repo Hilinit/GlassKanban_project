@@ -45,6 +45,8 @@ CREATE TABLE IF NOT EXISTS tasks (
     description TEXT NOT NULL DEFAULT '',
     priority    VARCHAR(10) NOT NULL DEFAULT 'low',   -- low | medium | high
     due_date    DATE,
+    completion_link TEXT NOT NULL DEFAULT '',
+    completion_note TEXT NOT NULL DEFAULT '',
     assignee_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     created_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
     position    INTEGER NOT NULL DEFAULT 0,
@@ -59,10 +61,32 @@ CREATE TABLE IF NOT EXISTS comments (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS notifications (
+    id           SERIAL PRIMARY KEY,
+    user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    actor_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    type         VARCHAR(40) NOT NULL,
+    board_id     INTEGER,
+    task_id      INTEGER,
+    is_read      BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS board_members (
+    board_id  INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (board_id, user_id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_boards_workspace  ON boards(workspace_id);
 CREATE INDEX IF NOT EXISTS idx_columns_board     ON columns(board_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_column      ON tasks(column_id);
+CREATE INDEX IF NOT EXISTS idx_tasks_assignee    ON tasks(assignee_id);
 CREATE INDEX IF NOT EXISTS idx_comments_task     ON comments(task_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_board ON notifications(board_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_task_id ON notifications(task_id);
 
 -- Təhlükəsizlik (Supabase): RLS aktiv olunur və heç bir policy yazılmır.
 -- Nəticə: Supabase-in öz açıq REST API-si bu cədvəllərə çata bilmir.
@@ -74,3 +98,4 @@ ALTER TABLE boards            ENABLE ROW LEVEL SECURITY;
 ALTER TABLE columns           ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tasks             ENABLE ROW LEVEL SECURITY;
 ALTER TABLE comments          ENABLE ROW LEVEL SECURITY;
+ALTER TABLE board_members     ENABLE ROW LEVEL SECURITY;

@@ -219,9 +219,11 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
                                 )}
 
                                 <div className="board-tile-footer">
-                                    <span className="board-member-count">
-                                        <i className="fa-solid fa-users"></i> {workspace.member_count || 0} üzv
-                                    </span>
+                                    {board.member_count > 0 && (
+                                        <span className="board-member-count">
+                                            <i className="fa-solid fa-users"></i> {board.member_count} üzv
+                                        </span>
+                                    )}
                                     <Link className="board-tile-open" href={`/board/${board.id}`}>
                                         Aç <i className="fa-solid fa-arrow-right"></i>
                                     </Link>

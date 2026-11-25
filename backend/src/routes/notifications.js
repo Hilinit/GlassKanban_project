@@ -17,7 +17,9 @@ router.get('/', async (req, res) => {
     const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100)
 
     const notifications = await query(
-        `SELECT n.id, n.type, n.is_read, n.created_at, n.workspace_id, n.actor_id, ${FULL_NAME('a')} AS actor_name,
+        `SELECT n.id, n.type, n.is_read, n.created_at, n.workspace_id, n.board_id, n.task_id,
+                n.actor_id, ${FULL_NAME('a')} AS actor_name,
+                b.title AS board_name, t.title AS task_title,
                 -- workspace adı yalnız dəvət bildirişində və ya istifadəçi hələ də aktiv üzv olduqda göstərilir
                 CASE WHEN n.type = 'invitation' OR EXISTS (
                          SELECT 1 FROM workspace_members me
@@ -30,6 +32,8 @@ router.get('/', async (req, res) => {
          FROM notifications n
          LEFT JOIN workspaces w ON w.id = n.workspace_id
          LEFT JOIN users a ON a.id = n.actor_id
+         LEFT JOIN boards b ON b.id = n.board_id
+         LEFT JOIN tasks t ON t.id = n.task_id
          WHERE n.user_id = $1
          ORDER BY n.id DESC
          LIMIT $2`,

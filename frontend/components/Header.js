@@ -11,7 +11,7 @@ export default function Header({ user, workspaceId, tab, children }) {
         <header className="header">
             <div className="header-left">
                 <Link href="/" className="logo-box">
-                    <div className="logo-icon">GK</div>
+                    <img src="/favicon.ico" alt="" className="logo-icon" />
                     <h1 className="logo-text">GlassKanban</h1>
                 </Link>
                 {workspaceId && <WorkspaceSwitcher currentId={workspaceId} tab={tab} />}

@@ -43,7 +43,7 @@ export default function AuthForm({ mode }) {
             <div className="auth-layout">
                 <div className="auth-intro">
                     <div className="logo-box">
-                        <div className="logo-icon">GK</div>
+                        <img src="/favicon.ico" alt="" className="logo-icon" />
                         <h1 className="logo-text">GlassKanban</h1>
                     </div>
                     <h2 className="auth-headline">Komanda ilə birlikdə işlə,<br />hər şey bir lövhədə.</h2>

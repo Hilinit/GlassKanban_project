@@ -44,7 +44,8 @@ function getBoardForUser(boardId, userId) {
         `SELECT b.*, m.role AS my_role, m.permissions AS my_permissions
          FROM boards b
          JOIN workspace_members m ON m.workspace_id = b.workspace_id AND m.user_id = $2 AND m.status = 'active'
-         WHERE b.id = $1`, boardId, userId)
+         LEFT JOIN board_members bm ON bm.board_id = b.id AND bm.user_id = $2
+         WHERE b.id = $1 AND (bm.user_id IS NOT NULL OR m.role = 'owner')`, boardId, userId)
 }
 
 function getColumnForUser(columnId, userId) {
@@ -53,7 +54,8 @@ function getColumnForUser(columnId, userId) {
          FROM columns c
          JOIN boards b ON b.id = c.board_id
          JOIN workspace_members m ON m.workspace_id = b.workspace_id AND m.user_id = $2 AND m.status = 'active'
-         WHERE c.id = $1`, columnId, userId)
+         LEFT JOIN board_members bm ON bm.board_id = b.id AND bm.user_id = $2
+         WHERE c.id = $1 AND (bm.user_id IS NOT NULL OR m.role = 'owner')`, columnId, userId)
 }
 
 function getTaskForUser(taskId, userId) {
@@ -65,7 +67,8 @@ function getTaskForUser(taskId, userId) {
          JOIN columns c ON c.id = t.column_id
          JOIN boards b ON b.id = c.board_id
          JOIN workspace_members m ON m.workspace_id = b.workspace_id AND m.user_id = $2 AND m.status = 'active'
-         WHERE t.id = $1`, taskId, userId)
+         LEFT JOIN board_members bm ON bm.board_id = b.id AND bm.user_id = $2
+         WHERE t.id = $1 AND (bm.user_id IS NOT NULL OR m.role = 'owner')`, taskId, userId)
 }
 
 function getCommentForUser(commentId, userId) {
@@ -76,7 +79,8 @@ function getCommentForUser(commentId, userId) {
          JOIN columns c ON c.id = t.column_id
          JOIN boards b ON b.id = c.board_id
          JOIN workspace_members m ON m.workspace_id = b.workspace_id AND m.user_id = $2 AND m.status = 'active'
-         WHERE cm.id = $1`, commentId, userId)
+         LEFT JOIN board_members bm ON bm.board_id = b.id AND bm.user_id = $2
+         WHERE cm.id = $1 AND (bm.user_id IS NOT NULL OR m.role = 'owner')`, commentId, userId)
 }
 
 module.exports = { getMembership, getAnyMembership, getBoardForUser, getColumnForUser, getTaskForUser, getCommentForUser }

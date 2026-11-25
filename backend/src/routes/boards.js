@@ -1,8 +1,9 @@
 const express = require('express')
-const { query } = require('../db')
+const { query, transaction } = require('../db')
 const requireAuth = require('../middleware/auth')
 const { getBoardForUser } = require('../access')
 const { forbid, FULL_NAME } = require('../http')
+const { notify } = require('../notify')
 
 const router = express.Router()
 router.use(requireAuth)
@@ -33,6 +34,17 @@ router.get('/:id', async (req, res) => {
         : []
 
     const members = await query(
+        `SELECT u.id, ${FULL_NAME('u')} AS name, u.email, u.avatar_url, wm.role
+         FROM board_members bm
+         JOIN users u ON u.id = bm.user_id
+         JOIN workspace_members wm ON wm.workspace_id = $1 AND wm.user_id = bm.user_id AND wm.status = 'active'
+         WHERE bm.board_id = $2
+         ORDER BY u.name`,
+        [board.workspace_id, board.id]
+    )
+
+    const workspaces = await query('SELECT id, name FROM workspaces WHERE id = $1', [board.workspace_id])
+    const availableMembers = await query(
         `SELECT u.id, ${FULL_NAME('u')} AS name, u.email, u.avatar_url, m.role
          FROM workspace_members m JOIN users u ON u.id = m.user_id
          WHERE m.workspace_id = $1 AND m.status = 'active'
@@ -40,19 +52,87 @@ router.get('/:id', async (req, res) => {
         [board.workspace_id]
     )
 
-    const workspaces = await query('SELECT id, name FROM workspaces WHERE id = $1', [board.workspace_id])
-
     res.json({
         board: { id: board.id, workspace_id: board.workspace_id, title: board.title, created_at: board.created_at },
         workspace: workspaces[0],
         members,
+        available_members: availableMembers,
         role: board.my_role,
-        permissions: board.perms,
+        permissions: board.my_role === 'owner' ? board.perms : {
+            ...board.perms,
+            create_task: false,
+            edit_task: false,
+            move_task: true,
+            delete_task: false,
+            assign_task: false,
+            comment: true,
+            delete_own_comment: false,
+            create_column: false,
+            edit_column: false,
+            move_column: false,
+            delete_column: false
+        },
         columns: columns.map(col => ({
             ...col,
             tasks: tasks.filter(t => t.column_id === col.id)
         }))
     })
+})
+
+// Board iştirakçılarını idarə et (yalnız workspace owner)
+router.post('/:id/members', async (req, res) => {
+    const board = await getBoardForUser(req.params.id, req.user.id)
+    if (!board) return res.status(404).json({ error: 'Board tapılmadı' })
+    if (board.my_role !== 'owner') return forbid(res)
+
+    const requestedIds = Array.isArray(req.body.user_ids) ? req.body.user_ids : [req.body.user_id]
+    const userIds = [...new Set(requestedIds.map(Number))]
+    if (userIds.length === 0 || userIds.some(id => !Number.isSafeInteger(id) || id < 1)) {
+        return res.status(400).json({ error: 'Ən azı bir düzgün iştirakçı seçilməlidir' })
+    }
+
+    const workspaceMembers = await query(
+        `SELECT user_id FROM workspace_members
+         WHERE workspace_id = $1 AND status = 'active' AND user_id = ANY($2)`,
+        [board.workspace_id, userIds]
+    )
+    if (workspaceMembers.length !== userIds.length) {
+        return res.status(400).json({ error: 'Seçilən istifadəçilərdən biri workspace-in aktiv üzvü deyil' })
+    }
+
+    const addedIds = await transaction(async client => {
+        const inserted = await client.query(
+            `INSERT INTO board_members (board_id, user_id)
+             SELECT $1, selected.user_id
+             FROM unnest($2::integer[]) AS selected(user_id)
+             ON CONFLICT DO NOTHING
+             RETURNING user_id`,
+            [board.id, userIds]
+        )
+        for (const row of inserted.rows) {
+            await notify(row.user_id, board.workspace_id, req.user.id, 'board_added', client, board.id)
+        }
+        return inserted.rows.map(row => row.user_id)
+    })
+    res.status(201).json({ ok: true, added_user_ids: addedIds })
+})
+
+router.delete('/:id/members/:userId', async (req, res) => {
+    const board = await getBoardForUser(req.params.id, req.user.id)
+    if (!board) return res.status(404).json({ error: 'Board tapılmadı' })
+    if (board.my_role !== 'owner') return forbid(res)
+
+    const userId = Number(req.params.userId)
+    if (!Number.isInteger(userId)) return res.status(400).json({ error: 'İstifadəçi yanlışdır' })
+
+    await query('DELETE FROM board_members WHERE board_id = $1 AND user_id = $2', [board.id, userId])
+    await query(
+        `UPDATE tasks SET assignee_id = NULL
+         WHERE assignee_id = $1
+           AND column_id IN (SELECT id FROM columns WHERE board_id = $2)`,
+        [userId, board.id]
+    )
+    res.json({ ok: true })
 })
 
 // PATCH /api/boards/:id  { title }

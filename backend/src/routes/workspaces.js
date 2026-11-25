@@ -45,7 +45,16 @@ router.get('/', async (req, res) => {
 
     const ids = workspaces.map(w => w.id)
     const boards = ids.length
-        ? await query('SELECT id, workspace_id, title FROM boards WHERE workspace_id = ANY($1) ORDER BY id', [ids])
+        ? await query(
+            `SELECT b.id, b.workspace_id, b.title,
+                    (SELECT COUNT(*)::int FROM board_members bm_count WHERE bm_count.board_id = b.id) AS member_count
+             FROM boards b
+             JOIN workspace_members wm ON wm.workspace_id = b.workspace_id AND wm.user_id = $2 AND wm.status = 'active'
+             LEFT JOIN board_members bm ON bm.board_id = b.id AND bm.user_id = $2
+             WHERE b.workspace_id = ANY($1) AND (bm.user_id IS NOT NULL OR wm.role = 'owner')
+             ORDER BY b.id`,
+            [ids, req.user.id]
+        )
         : []
 
     const result = workspaces.map(({ my_permissions, ...w }) => ({
@@ -70,7 +79,16 @@ router.get('/:id', async (req, res) => {
     if (rows.length === 0) return res.status(404).json({ error: 'Workspace tapılmadı' })
 
     const { my_permissions, ...workspace } = rows[0]
-    const boards = await query('SELECT id, workspace_id, title FROM boards WHERE workspace_id = $1 ORDER BY id', [req.params.id])
+    const boards = await query(
+        `SELECT b.id, b.workspace_id, b.title,
+                (SELECT COUNT(*)::int FROM board_members bm_count WHERE bm_count.board_id = b.id) AS member_count
+         FROM boards b
+         JOIN workspace_members wm ON wm.workspace_id = b.workspace_id AND wm.user_id = $2 AND wm.status = 'active'
+         LEFT JOIN board_members bm ON bm.board_id = b.id AND bm.user_id = $2
+         WHERE b.workspace_id = $1 AND (bm.user_id IS NOT NULL OR wm.role = 'owner')
+         ORDER BY b.id`,
+        [req.params.id, req.user.id]
+    )
     res.json({ workspace: { ...workspace, permissions: effectivePermissions(workspace.role, my_permissions), boards } })
 })
 
@@ -404,6 +422,12 @@ router.delete('/:id/members/:userId', async (req, res) => {
                 [workspaceId, targetId]
             )
         }
+        await client.query(
+            `DELETE FROM board_members
+             WHERE user_id = $2
+               AND board_id IN (SELECT id FROM boards WHERE workspace_id = $1)`,
+            [workspaceId, targetId]
+        )
     })
     res.json({ ok: true })
 })

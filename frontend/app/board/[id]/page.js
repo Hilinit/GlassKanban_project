@@ -1,7 +1,7 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { useParams, useRouter } from 'next/navigation'
+import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { DragDropContext, Droppable } from '@hello-pangea/dnd'
 import { api } from '@/lib/api'
 import { useRequireAuth } from '@/lib/auth'
@@ -18,6 +18,7 @@ import TaskModal from '@/components/TaskModal'
 export default function BoardPage() {
     const { id: boardId } = useParams()
     const router = useRouter()
+    const searchParams = useSearchParams()
     const user = useRequireAuth()
     const { toast, confirm } = useUI()
 
@@ -38,6 +39,9 @@ export default function BoardPage() {
     const [newColumnTitle, setNewColumnTitle] = useState('')
     const [bgId, setBgId] = useState('default')
     const [showBgPicker, setShowBgPicker] = useState(false)
+    const [showMembers, setShowMembers] = useState(false)
+    const [memberSaving, setMemberSaving] = useState(false)
+    const [selectedMemberIds, setSelectedMemberIds] = useState([])
 
     // Avtomatik yenilənmə bu hallarda dayanır: sürüşdürmə, açıq pəncərə, gedən sorğu
     const draggingRef = useRef(false)
@@ -70,6 +74,11 @@ export default function BoardPage() {
     useEffect(() => {
         modalOpenRef.current = openTaskId !== null
     }, [openTaskId])
+
+    useEffect(() => {
+        const taskId = Number(searchParams.get('task'))
+        if (Number.isInteger(taskId) && taskId > 0) setOpenTaskId(taskId)
+    }, [searchParams])
 
     // Board arxa fonu (seçim bu cihazın brauzerində saxlanılır)
     useEffect(() => {
@@ -224,6 +233,43 @@ export default function BoardPage() {
             router.push('/')
         } catch (err) {
             toast(err.message, 'error')
+        }
+    }
+
+    async function addBoardMembers() {
+        if (selectedMemberIds.length === 0) return
+        setMemberSaving(true)
+        try {
+            await api(`/api/boards/${boardId}/members`, {
+                method: 'POST',
+                body: { user_ids: selectedMemberIds }
+            })
+            toast('Seçilən iştirakçılar lövhəyə əlavə edildi', 'success')
+            setSelectedMemberIds([])
+            await load()
+        } catch (err) {
+            toast(err.message, 'error')
+        } finally {
+            setMemberSaving(false)
+        }
+    }
+
+    async function removeBoardMember(member) {
+        const ok = await confirm({
+            title: 'İştirakçını çıxar',
+            message: `"${member.name}" bu lövhədən çıxarılsın və ona təyin edilmiş tapşırıqlar təyinsiz olsun?`,
+            confirmText: 'Çıxar'
+        })
+        if (!ok) return
+        setMemberSaving(true)
+        try {
+            await api(`/api/boards/${boardId}/members/${member.id}`, { method: 'DELETE' })
+            toast('İştirakçı çıxarıldı', 'success')
+            await load()
+        } catch (err) {
+            toast(err.message, 'error')
+        } finally {
+            setMemberSaving(false)
         }
     }
 
@@ -431,11 +477,92 @@ export default function BoardPage() {
                 </div>
 
                 <div className="board-bar-right">
-                    <div className="avatar-stack">
+                    <button
+                        className="board-members-trigger"
+                        type="button"
+                        onClick={() => setShowMembers(!showMembers)}
+                        title="Lövhə iştirakçıları"
+                        aria-label="Lövhə iştirakçıları"
+                        aria-expanded={showMembers}
+                    >
+                        <div className="avatar-stack">
                         {data.members.map(m => (
                             <Avatar key={m.id} user={m} size="small" title={`${m.name} (${m.email})`} />
                         ))}
-                    </div>
+                        </div>
+                        {data.members.length > 0
+                            ? <span>{data.members.length} üzv</span>
+                            : <span>{canManageBoard ? 'İştirakçı əlavə et' : 'İştirakçı yoxdur'}</span>}
+                    </button>
+
+                    {showMembers && (
+                        <div className="board-members-panel">
+                            <div className="board-members-head">
+                                <strong>Lövhə iştirakçıları</strong>
+                                {data.members.length > 0 && <span>{data.members.length}</span>}
+                            </div>
+                            <div className="board-members-list">
+                                {data.members.length === 0 && (
+                                    <div className="empty board-members-empty">Lövhədə hələ iştirakçı yoxdur</div>
+                                )}
+                                {data.members.map(member => (
+                                    <div className="board-member-row" key={member.id}>
+                                        <Avatar user={member} size="small" />
+                                        <div className="board-member-info">
+                                            <strong>{member.name}</strong>
+                                            <span>{member.email}</span>
+                                        </div>
+                                        {canManageBoard && (
+                                            <button
+                                                className="icon-btn"
+                                                type="button"
+                                                disabled={memberSaving}
+                                                onClick={() => removeBoardMember(member)}
+                                                title="İştirakçını çıxar"
+                                                aria-label={`${member.name} iştirakçını çıxar`}
+                                            >
+                                                <i className="fa-solid fa-xmark"></i>
+                                            </button>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                            {canManageBoard && (
+                                <div className="board-member-add">
+                                    <strong className="board-member-add-title">Workspace üzvlərindən seç</strong>
+                                    <div className="board-member-options">
+                                        {(data.available_members || []).filter(m => !data.members.some(existing => existing.id === m.id)).map(member => (
+                                            <label className="board-member-option" key={member.id}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={selectedMemberIds.includes(member.id)}
+                                                    disabled={memberSaving}
+                                                    onChange={() => setSelectedMemberIds(current => (
+                                                        current.includes(member.id)
+                                                            ? current.filter(id => id !== member.id)
+                                                            : [...current, member.id]
+                                                    ))}
+                                                />
+                                                <Avatar user={member} size="small" />
+                                                <span>{member.name}</span>
+                                            </label>
+                                        ))}
+                                        {(data.available_members || []).every(m => data.members.some(existing => existing.id === m.id)) && (
+                                            <span className="board-member-no-options">Əlavə ediləcək üzv yoxdur</span>
+                                        )}
+                                    </div>
+                                    <button
+                                        className="btn btn-small board-member-add-button"
+                                        type="button"
+                                        disabled={memberSaving || selectedMemberIds.length === 0}
+                                        onClick={addBoardMembers}
+                                    >
+                                        {memberSaving ? 'Əlavə olunur...' : `Seçilənləri əlavə et${selectedMemberIds.length ? ` (${selectedMemberIds.length})` : ''}`}
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     <div className="bg-picker-wrap">
                         <button className="icon-btn icon-btn-lg" onClick={() => setShowBgPicker(!showBgPicker)} title="Arxa fon" aria-label="Arxa fon" type="button">

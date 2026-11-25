@@ -34,12 +34,16 @@ export default function TaskModal({ taskId, columns, members, user, permissions,
     const [dueDate, setDueDate] = useState('')
     const [assigneeId, setAssigneeId] = useState('')
     const [columnId, setColumnId] = useState('')
+    const [completionLink, setCompletionLink] = useState('')
+    const [completionNote, setCompletionNote] = useState('')
+    const [savingEvidence, setSavingEvidence] = useState(false)
 
     const [commentText, setCommentText] = useState('')
     const canEdit = permissions.edit_task
     const canAssign = permissions.assign_task
     const canMove = permissions.move_task
-    const canSave = canEdit || canAssign || canMove
+    const canSave = canEdit || canAssign || Boolean(canMove && task && Number(columnId) !== task.column_id)
+    const isComplete = task && columns.length > 1 && Number(task.column_id) === columns[columns.length - 1].id
 
     useEffect(() => {
         api(`/api/tasks/${taskId}`)
@@ -52,6 +56,8 @@ export default function TaskModal({ taskId, columns, members, user, permissions,
                 setDueDate(data.task.due_date || '')
                 setAssigneeId(data.task.assignee_id ? String(data.task.assignee_id) : '')
                 setColumnId(String(data.task.column_id))
+                setCompletionLink(data.task.completion_link || '')
+                setCompletionNote(data.task.completion_note || '')
             })
             .catch(err => setError(err.message))
     }, [taskId])
@@ -75,6 +81,27 @@ export default function TaskModal({ taskId, columns, members, user, permissions,
             }
             if (Object.keys(body).length > 0) {
                 await api(`/api/tasks/${taskId}`, { method: 'PATCH', body })
+            }
+
+            async function saveCompletionEvidence(e) {
+                e.preventDefault()
+                setSavingEvidence(true)
+                try {
+                    const data = await api(`/api/tasks/${taskId}/completion-evidence`, {
+                        method: 'PATCH',
+                        body: {
+                            completion_link: completionLink,
+                            completion_note: completionNote
+                        }
+                    })
+                    setTask(data.task)
+                    toast('Tamamlanma linki və qeydi yadda saxlanıldı', 'success')
+                    onChanged()
+                } catch (err) {
+                    toast(err.message, 'error')
+                } finally {
+                    setSavingEvidence(false)
+                }
             }
 
             // Başqa sütun seçilibsə, tapşırığı oraya köçür (sona)
@@ -236,11 +263,44 @@ export default function TaskModal({ taskId, columns, members, user, permissions,
                             <div className="inline-actions">
                                 <button type="button" className="btn-cancel" onClick={onClose}>Ləğv et</button>
                                 {canSave && <button type="submit" className="btn" disabled={saving} title="Ctrl + Enter">
-                                    {saving ? 'Saxlanılır...' : 'Yadda saxla'}
+                                    {saving ? 'Saxlanılır...' : !canEdit && !canAssign ? 'Sütunu dəyiş' : 'Yadda saxla'}
                                 </button>}
                             </div>
                         </div>
                     </form>
+
+                    <div className="task-modal-side">
+                    {isComplete && (
+                        <form className="completion-evidence" onSubmit={saveCompletionEvidence}>
+                            <h3><i className="fa-solid fa-circle-check"></i> Tamamlanma məlumatı</h3>
+                            <div className="field">
+                                <label htmlFor="completion-link">Link</label>
+                                <input
+                                    id="completion-link"
+                                    className="input"
+                                    type="url"
+                                    placeholder="https://..."
+                                    value={completionLink}
+                                    onChange={e => setCompletionLink(e.target.value)}
+                                />
+                            </div>
+                            <div className="field">
+                                <label htmlFor="completion-note">Qeyd</label>
+                                <textarea
+                                    id="completion-note"
+                                    className="input"
+                                    rows={3}
+                                    maxLength={2000}
+                                    placeholder="Tapşırığın tamamlanması barədə qeyd..."
+                                    value={completionNote}
+                                    onChange={e => setCompletionNote(e.target.value)}
+                                />
+                            </div>
+                            <button className="btn btn-small" type="submit" disabled={savingEvidence}>
+                                {savingEvidence ? 'Saxlanılır...' : 'Link və qeydi saxla'}
+                            </button>
+                        </form>
+                    )}
 
                     <div className="comments">
                         <h3 className="comments-title"><i className="fa-regular fa-comments"></i> Şərhlər ({comments.length})</h3>
@@ -274,6 +334,7 @@ export default function TaskModal({ taskId, columns, members, user, permissions,
                                 </div>
                             ))}
                         </div>
+                    </div>
                     </div>
                 </div>
             )}
