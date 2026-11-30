@@ -69,11 +69,11 @@ export default function AuthForm({ mode }) {
                             <div className="field-row">
                                 <div className="field">
                                     <label>Ad</label>
-                                    <input className="input" value={name} onChange={e => setName(e.target.value)} placeholder="Məs: Abi" required />
+                                    <input className="input" value={name} onChange={e => setName(e.target.value)} placeholder="Adınız" required />
                                 </div>
                                 <div className="field">
                                     <label>Soyad</label>
-                                    <input className="input" value={surname} onChange={e => setSurname(e.target.value)} placeholder="Məs: İsmayılzadə" required />
+                                    <input className="input" value={surname} onChange={e => setSurname(e.target.value)} placeholder="Soyadınız" required />
                                 </div>
                             </div>
                         )}
