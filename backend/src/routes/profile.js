@@ -1,7 +1,8 @@
 // Şəxsi profil: BÜTÜN workspace-lər üçün ümumi olan məlumatlar (users cədvəli).
 // Rol, vəzifə və icazələr burada YOXDUR: onlar hər workspace üçün ayrıca saxlanılır.
 const express = require('express')
-const { query } = require('../db')
+const bcrypt = require('bcryptjs')
+const { query, transaction } = require('../db')
 const requireAuth = require('../middleware/auth')
 
 const router = express.Router()
@@ -29,6 +30,61 @@ router.get('/', async (req, res) => {
     const rows = await query(`SELECT ${PROFILE_FIELDS} FROM users WHERE id = $1`, [req.user.id])
     if (rows.length === 0) return res.status(404).json({ error: 'İstifadəçi tapılmadı' })
     res.json({ profile: profileOf(rows[0]) })
+})
+
+// DELETE /api/profile  { password }
+router.delete('/', async (req, res) => {
+    const password = req.body && req.body.password
+    if (typeof password !== 'string' || !password || password.length > 256) {
+        return res.status(400).json({ error: 'Hesabı silmək üçün şifrəni daxil et' })
+    }
+
+    const users = await query('SELECT password_hash FROM users WHERE id = $1', [req.user.id])
+    if (users.length === 0) return res.status(404).json({ error: 'İstifadəçi tapılmadı' })
+    if (!(await bcrypt.compare(password, users[0].password_hash))) {
+        return res.status(403).json({ error: 'Şifrə yanlışdır' })
+    }
+
+    const result = await transaction(async client => {
+        const owned = await client.query(
+            'SELECT id FROM workspaces WHERE owner_id = $1 FOR UPDATE',
+            [req.user.id]
+        )
+        const workspaceIds = owned.rows.map(workspace => workspace.id)
+
+        if (workspaceIds.length > 0) {
+            await client.query(
+                'SELECT workspace_id, user_id FROM workspace_members WHERE workspace_id = ANY($1::int[]) FOR UPDATE',
+                [workspaceIds]
+            )
+            const shared = await client.query(
+                `SELECT w.id, w.name
+                 FROM workspaces w
+                 WHERE w.id = ANY($1::int[])
+                   AND EXISTS (
+                       SELECT 1 FROM workspace_members wm
+                       WHERE wm.workspace_id = w.id
+                         AND wm.user_id <> $2
+                         AND wm.status = 'active'
+                   )
+                 ORDER BY w.id`,
+                [workspaceIds, req.user.id]
+            )
+            if (shared.rows.length > 0) return { sharedWorkspaces: shared.rows }
+        }
+
+        await client.query('DELETE FROM users WHERE id = $1', [req.user.id])
+        return { sharedWorkspaces: [] }
+    })
+
+    if (result.sharedWorkspaces.length > 0) {
+        return res.status(409).json({
+            error: 'Hesabı silməzdən əvvəl paylaşılan workspace-lərin sahibliyini başqa iştirakçıya ötür.',
+            shared_workspaces: result.sharedWorkspaces
+        })
+    }
+
+    res.json({ ok: true })
 })
 
 // PUT /api/profile  { first_name, surname, phone, bio, avatar_url }  (e-poçt və id dəyişdirilmir)

@@ -1,12 +1,41 @@
 'use client'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '@/lib/api'
 import { useRequireAuth } from '@/lib/auth'
+import { resizeImage } from '@/lib/image'
 import { useUI } from '@/components/UIProvider'
 import Header from '@/components/Header'
 import LoadingScreen from '@/components/LoadingScreen'
 import Modal from '@/components/Modal'
 import WorkspaceSection from '@/components/WorkspaceSection'
+import WorkspaceIcon from '@/components/WorkspaceIcon'
+
+const WORKSPACE_ICON_OPTIONS = [
+    { value: 'layer-group', label: 'Ümumi layihə' },
+    { value: 'laptop-code', label: 'Proqram təminatı' },
+    { value: 'bullhorn', label: 'Marketinq' },
+    { value: 'pen-ruler', label: 'Dizayn' },
+    { value: 'graduation-cap', label: 'Təhsil' },
+    { value: 'hospital', label: 'Səhiyyə' },
+    { value: 'coins', label: 'Maliyyə' },
+    { value: 'cart-shopping', label: 'Ticarət və e-ticarət' },
+    { value: 'utensils', label: 'Qida və restoran' },
+    { value: 'plane', label: 'Səyahət və turizm' },
+    { value: 'dumbbell', label: 'İdman' },
+    { value: 'flask', label: 'Tədqiqat və elm' },
+    { value: 'film', label: 'Media və video' },
+    { value: 'house', label: 'Daşınmaz əmlak' },
+    { value: 'truck', label: 'Logistika' },
+    { value: 'industry', label: 'İstehsalat' },
+    { value: 'seedling', label: 'Kənd təsərrüfatı' },
+    { value: 'scale-balanced', label: 'Hüquq' },
+    { value: 'people-group', label: 'İcma və komanda' },
+    { value: 'calendar-check', label: 'Tədbirlər' },
+    { value: 'chart-line', label: 'Analitika' },
+    { value: 'leaf', label: 'Ekologiya' },
+    { value: 'briefcase', label: 'Biznes' },
+    { value: 'rocket', label: 'Startap' }
+]
 
 const EMPTY_WORKSPACE_FORM = {
     name: '',
@@ -14,17 +43,44 @@ const EMPTY_WORKSPACE_FORM = {
     goal: '',
     category: '',
     start_date: '',
-    end_date: ''
+    end_date: '',
+    icon: 'layer-group',
+    icon_image: ''
 }
 
 export default function HomePage() {
     const user = useRequireAuth()
     const { toast } = useUI()
+    const workspaceIconInput = useRef(null)
     const [workspaces, setWorkspaces] = useState(null)
     const [workspaceForm, setWorkspaceForm] = useState(EMPTY_WORKSPACE_FORM)
     const [loadError, setLoadError] = useState('')
     const [creating, setCreating] = useState(false)
     const [createModalOpen, setCreateModalOpen] = useState(false)
+
+    async function pickWorkspacePhoto(e) {
+        const file = e.target.files && e.target.files[0]
+        e.target.value = ''
+        if (!file) return
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+            toast('Yalnız JPEG, PNG və ya WEBP şəkli seç', 'error')
+            return
+        }
+        if (file.size > 5 * 1024 * 1024) {
+            toast('Şəkil 5 MB-dan kiçik olmalıdır', 'error')
+            return
+        }
+        try {
+            const iconImage = await resizeImage(file)
+            setWorkspaceForm(current => ({ ...current, icon_image: iconImage }))
+        } catch (err) {
+            toast(err.message, 'error')
+        }
+    }
+
+    function chooseWorkspaceIcon(icon) {
+        setWorkspaceForm(current => ({ ...current, icon, icon_image: '' }))
+    }
 
     const loadWorkspaces = useCallback(async () => {
         try {
@@ -117,6 +173,66 @@ export default function HomePage() {
                                     maxLength={60}
                                     placeholder="Məs: Təhsil, IT"
                                 />
+                            </div>
+                        </div>
+                        <div className="workspace-icon-field">
+                            <div className="workspace-icon-field-head">
+                                <div>
+                                    <strong className="workspace-icon-field-title">Workspace ikonu</strong>
+                                    <p className="hint">Hazır ikon seç və ya öz şəklini yüklə.</p>
+                                </div>
+                                <WorkspaceIcon
+                                    large
+                                    workspace={{
+                                        name: workspaceForm.name || 'Workspace',
+                                        icon: workspaceForm.icon,
+                                        icon_image: workspaceForm.icon_image
+                                    }}
+                                />
+                            </div>
+                            <div className="workspace-icon-options" role="group" aria-label="Workspace ikonu seç">
+                                {WORKSPACE_ICON_OPTIONS.map(option => (
+                                    <button
+                                        key={option.value}
+                                        className={`workspace-icon-option${!workspaceForm.icon_image && workspaceForm.icon === option.value ? ' active' : ''}`}
+                                        type="button"
+                                        title={option.label}
+                                        aria-label={option.label}
+                                        aria-pressed={!workspaceForm.icon_image && workspaceForm.icon === option.value}
+                                        disabled={creating}
+                                        onClick={() => chooseWorkspaceIcon(option.value)}
+                                    >
+                                        <i className={`fa-solid fa-${option.value}`} aria-hidden="true"></i>
+                                    </button>
+                                ))}
+                            </div>
+                            <div className="workspace-icon-photo-actions">
+                                <button
+                                    className="btn-cancel btn-small"
+                                    type="button"
+                                    disabled={creating}
+                                    onClick={() => workspaceIconInput.current?.click()}
+                                >
+                                    <i className="fa-solid fa-camera"></i> Şəkil yüklə
+                                </button>
+                                {workspaceForm.icon_image && (
+                                    <button
+                                        className="btn-cancel btn-small"
+                                        type="button"
+                                        disabled={creating}
+                                        onClick={() => setWorkspaceForm(current => ({ ...current, icon_image: '' }))}
+                                    >
+                                        Şəkli sil
+                                    </button>
+                                )}
+                                <input
+                                    ref={workspaceIconInput}
+                                    type="file"
+                                    accept="image/jpeg,image/png,image/webp"
+                                    hidden
+                                    onChange={pickWorkspacePhoto}
+                                />
+                                <span className="hint">Şəkil 256 × 256 ölçüyə uyğunlaşdırılır.</span>
                             </div>
                         </div>
                         <div className="field">

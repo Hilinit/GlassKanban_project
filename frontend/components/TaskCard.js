@@ -4,9 +4,22 @@ import { PRIORITY_LABELS, dueLabel, dueStatus } from '@/lib/format'
 import Avatar from '@/components/Avatar'
 
 // Bir tapşırıq kartı (sürüşdürülə bilən)
-// isDone = kart son sütundadır (tamamlanmış sayılır), gecikmə göstərilmir
-export default function TaskCard({ task, index, dragDisabled, isDone, onOpen, onDelete, canDelete }) {
-    const status = task.due_date && !isDone ? dueStatus(task.due_date) : 'ok'
+const STATUS_PRESENTATION = {
+    pending: { icon: 'fa-regular fa-clock', label: 'Gözləmədə' },
+    inProgress: { icon: 'fa-solid fa-circle-notch', label: 'İcra olunur' },
+    review: { icon: 'fa-solid fa-magnifying-glass', label: 'Yoxlanılır' },
+    done: { icon: 'fa-solid fa-circle-check', label: 'Tamamlandı' },
+    cancelled: { icon: 'fa-solid fa-ban', label: 'Ləğv olundu' },
+    blocked: { icon: 'fa-solid fa-triangle-exclamation', label: 'Bloklanıb' },
+    custom: { icon: 'fa-regular fa-circle', label: 'Fərdi status' }
+}
+
+export default function TaskCard({ task, index, dragDisabled, status, onOpen, onDelete, canDelete }) {
+    const isDone = status === 'done'
+    const presentation = STATUS_PRESENTATION[status] || STATUS_PRESENTATION.custom
+    const dueState = task.due_date && status !== 'done' && status !== 'cancelled'
+        ? dueStatus(task.due_date)
+        : 'ok'
 
     return (
         <Draggable draggableId={`task-${task.id}`} index={index} isDragDisabled={dragDisabled}>
@@ -15,12 +28,12 @@ export default function TaskCard({ task, index, dragDisabled, isDone, onOpen, on
                     ref={provided.innerRef}
                     {...provided.draggableProps}
                     {...provided.dragHandleProps}
-                    className={`card card-${task.priority}${snapshot.isDragging ? ' dragging' : ''}${isDone ? ' done' : ''}`}
+                    className={`card card-${task.priority} card-status-${status}${isDone ? ' done' : ''}${snapshot.isDragging ? ' dragging' : ''}`}
                     onClick={() => onOpen(task.id)}
                 >
                     <div className="card-top">
                         <span className="badge">{PRIORITY_LABELS[task.priority]}</span>
-                        {isDone && <i className="fa-solid fa-circle-check done-icon" title="Tamamlanıb"></i>}
+                        <i className={`status-icon ${presentation.icon}`} title={presentation.label} aria-label={presentation.label} role="img"></i>
                     </div>
 
                     <h3 className="card-title">{task.title}</h3>
@@ -29,7 +42,7 @@ export default function TaskCard({ task, index, dragDisabled, isDone, onOpen, on
                     <div className="card-footer">
                         <div className="card-chips">
                             {task.due_date && (
-                                <span className={`card-date ${status}`} title="Son tarix">
+                                <span className={`card-date ${dueState}`} title="Son tarix">
                                     <i className="fa-regular fa-calendar-days"></i> {dueLabel(task.due_date)}
                                 </span>
                             )}

@@ -12,7 +12,7 @@ router.use(requireAuth)
 // GET /api/invitations  -> mənim gözləyən dəvətlərim
 router.get('/', async (req, res) => {
     const invitations = await query(
-        `SELECT m.workspace_id, w.name AS workspace_name, m.role, m.job_title, m.invited_at, ${FULL_NAME('u')} AS invited_by_name
+        `SELECT m.workspace_id, w.name AS workspace_name, m.role, m.job_title, m.job_titles, m.invited_at, ${FULL_NAME('u')} AS invited_by_name
          FROM workspace_members m
          JOIN workspaces w ON w.id = m.workspace_id
          LEFT JOIN users u ON u.id = m.invited_by

@@ -2,6 +2,8 @@
 import Link from 'next/link'
 import { ROLE_LABELS } from '@/lib/permissions'
 import { formatDate } from '@/lib/format'
+import { formatJobTitles } from '@/lib/jobTitles'
+import WorkspaceIcon from '@/components/WorkspaceIcon'
 
 // Seçilmiş workspace-in başlığı: ad, MƏNİM rolum və vəzifəm (yalnız bu workspace-də) və bölmələr
 // tab = 'boards' | 'team' | 'about'
@@ -12,13 +14,13 @@ export default function WorkspaceNav({ workspace, tab }) {
         <>
             <section className="ws-hero">
                 <div className="ws-hero-main">
-                    <div className="workspace-icon workspace-icon-lg">{workspace.name[0].toUpperCase()}</div>
+                    <WorkspaceIcon workspace={workspace} large />
                     <div>
                         <h2 className="hero-title">{workspace.name}</h2>
                         <div className="ws-meta">
                             <span className="role-tag" title="Bu workspace-dəki rolun">{ROLE_LABELS[workspace.role]}</span>
-                            <span className="meta-chip" title="Bu workspace-dəki vəzifən">
-                                <i className="fa-solid fa-briefcase"></i> {workspace.job_title || 'Vəzifə təyin edilməyib'}
+                            <span className="meta-chip" title="Bu workspace-dəki vəzifələrin">
+                                <i className="fa-solid fa-briefcase"></i> {formatJobTitles(workspace.job_titles, workspace.job_title) || 'Vəzifə təyin edilməyib'}
                             </span>
                             <span className="meta-chip"><i className="fa-solid fa-user-group"></i> {workspace.member_count} üzv</span>
                         </div>
@@ -44,6 +46,9 @@ export default function WorkspaceNav({ workspace, tab }) {
                 </Link>
                 <Link href={`/workspace/${workspace.id}/about`} className={tab === 'about' ? 'tab active' : 'tab'}>
                     <i className="fa-solid fa-circle-info"></i> Layihə haqqında
+                </Link>
+                <Link href={`/workspace/${workspace.id}/gantt`} className={tab === 'gantt' ? 'tab active' : 'tab'}>
+                    <i className="fa-solid fa-chart-gantt"></i> Gantt
                 </Link>
             </nav>
         </>

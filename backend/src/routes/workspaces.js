@@ -9,6 +9,44 @@ const { notify } = require('../notify')
 const router = express.Router()
 router.use(requireAuth)
 
+const WORKSPACE_ICONS = [
+    'layer-group', 'briefcase', 'code', 'rocket',
+    'graduation-cap', 'palette', 'chart-line', 'leaf',
+    'folder', 'building', 'users', 'calendar-days',
+    'heart', 'star', 'bolt', 'shield-halved',
+    'wrench', 'book-open', 'globe', 'music',
+    'gamepad', 'camera', 'house', 'paw',
+    'laptop-code', 'bullhorn', 'pen-ruler', 'hospital',
+    'coins', 'cart-shopping', 'utensils', 'plane',
+    'dumbbell', 'flask', 'film', 'truck',
+    'industry', 'seedling', 'scale-balanced', 'people-group',
+    'calendar-check'
+]
+const WORKSPACE_ICON_IMAGE_PATTERN = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/
+const MAX_WORKSPACE_ICON_IMAGE_LENGTH = 250000
+const MAX_MEMBER_JOB_TITLES = 20
+
+function parseJobTitles(input) {
+    if (input === undefined || input === null || input === '') return { titles: [] }
+    const values = Array.isArray(input) ? input : (typeof input === 'string' ? [input] : null)
+    if (!values) return { error: 'Vəzifə adları siyahı olmalıdır' }
+    if (values.length > MAX_MEMBER_JOB_TITLES) {
+        return { error: `Maksimum ${MAX_MEMBER_JOB_TITLES} vəzifə seçilə bilər` }
+    }
+
+    const titles = []
+    for (const value of values) {
+        if (typeof value !== 'string') return { error: 'Vəzifə adları mətn olmalıdır' }
+        const title = value.trim()
+        if (!title) continue
+        if (title.length > 80) return { error: 'Vəzifə adı çox uzundur (maks. 80 simvol)' }
+        if (!titles.some(existing => existing.toLocaleLowerCase() === title.toLocaleLowerCase())) {
+            titles.push(title)
+        }
+    }
+    return { titles }
+}
+
 function optionalText(value, label, maxLength) {
     if (value === undefined || value === null) return { value: '' }
     if (typeof value !== 'string') return { error: `${label} mətn olmalıdır` }
@@ -34,8 +72,8 @@ function optionalDate(value, label) {
 // GET /api/workspaces  -> mənim workspace-lərim + içindəki board-lar
 router.get('/', async (req, res) => {
     const workspaces = await query(
-        `SELECT w.id, w.name, w.description, w.goal, w.category, w.start_date, w.end_date,
-                w.owner_id, m.role, m.job_title, m.permissions AS my_permissions,
+        `SELECT w.id, w.name, w.icon, w.icon_image, w.description, w.goal, w.category, w.start_date, w.end_date,
+                w.owner_id, m.role, m.job_title, m.job_titles, m.permissions AS my_permissions,
                 (SELECT COUNT(*) FROM workspace_members WHERE workspace_id = w.id AND status = 'active')::int AS member_count
          FROM workspaces w
          JOIN workspace_members m ON m.workspace_id = w.id AND m.user_id = $1 AND m.status = 'active'
@@ -47,6 +85,7 @@ router.get('/', async (req, res) => {
     const boards = ids.length
         ? await query(
             `SELECT b.id, b.workspace_id, b.title,
+                    to_char(b.due_date, 'YYYY-MM-DD') AS due_date,
                     (SELECT COUNT(*)::int FROM board_members bm_count WHERE bm_count.board_id = b.id) AS member_count
              FROM boards b
              JOIN workspace_members wm ON wm.workspace_id = b.workspace_id AND wm.user_id = $2 AND wm.status = 'active'
@@ -68,8 +107,10 @@ router.get('/', async (req, res) => {
 // GET /api/workspaces/:id  -> tək workspace (yalnız aktiv üzv): mənim rolum, vəzifəm, icazələrim və board-lar
 router.get('/:id', async (req, res) => {
     const rows = await query(
-        `SELECT w.id, w.name, w.description, w.goal, w.category, w.start_date, w.end_date,
-                w.owner_id, m.role, m.job_title, m.permissions AS my_permissions,
+        `SELECT w.id, w.name, w.icon, w.icon_image, w.description, w.goal, w.category,
+                to_char(w.start_date, 'YYYY-MM-DD') AS start_date,
+                to_char(w.end_date, 'YYYY-MM-DD') AS end_date,
+                w.owner_id, m.role, m.job_title, m.job_titles, m.permissions AS my_permissions,
                 (SELECT COUNT(*) FROM workspace_members WHERE workspace_id = w.id AND status = 'active')::int AS member_count
          FROM workspaces w
          JOIN workspace_members m ON m.workspace_id = w.id AND m.user_id = $2 AND m.status = 'active'
@@ -81,6 +122,7 @@ router.get('/:id', async (req, res) => {
     const { my_permissions, ...workspace } = rows[0]
     const boards = await query(
         `SELECT b.id, b.workspace_id, b.title,
+                to_char(b.due_date, 'YYYY-MM-DD') AS due_date,
                 (SELECT COUNT(*)::int FROM board_members bm_count WHERE bm_count.board_id = b.id) AS member_count
          FROM boards b
          JOIN workspace_members wm ON wm.workspace_id = b.workspace_id AND wm.user_id = $2 AND wm.status = 'active'
@@ -92,12 +134,78 @@ router.get('/:id', async (req, res) => {
     res.json({ workspace: { ...workspace, permissions: effectivePermissions(workspace.role, my_permissions), boards } })
 })
 
+// GET /api/workspaces/:id/gantt -> layihə və görünən board tarixləri
+router.get('/:id/gantt', async (req, res) => {
+    const membership = await getMembership(req.params.id, req.user.id)
+    if (!membership) return res.status(404).json({ error: 'Workspace tapılmadı' })
+
+    const workspaces = await query(
+        `SELECT w.id, w.name, w.icon, w.icon_image, to_char(w.start_date, 'YYYY-MM-DD') AS start_date,
+                to_char(w.end_date, 'YYYY-MM-DD') AS end_date,
+                wm.role, wm.job_title, wm.job_titles,
+                (SELECT COUNT(*) FROM workspace_members
+                 WHERE workspace_id = w.id AND status = 'active')::int AS member_count
+         FROM workspaces w
+         JOIN workspace_members wm ON wm.workspace_id = w.id
+             AND wm.user_id = $2 AND wm.status = 'active'
+         WHERE w.id = $1`,
+        [req.params.id, req.user.id]
+    )
+    if (workspaces.length === 0) return res.status(404).json({ error: 'Workspace tapılmadı' })
+
+    const boards = await query(
+        `SELECT b.id, b.title,
+                to_char(b.due_date, 'YYYY-MM-DD') AS due_date,
+                to_char(b.created_at::date, 'YYYY-MM-DD') AS created_date,
+                (SELECT COUNT(*)
+                 FROM tasks t
+                 JOIN columns c ON c.id = t.column_id
+                 WHERE c.board_id = b.id)::int AS total_tasks,
+                (SELECT COUNT(*)
+                 FROM tasks t
+                 JOIN columns c ON c.id = t.column_id
+                 WHERE c.board_id = b.id
+                   AND LOWER(TRANSLATE(c.title, 'əıöüğçş', 'eiougcs'))
+                       IN ('tamamlandi', 'completed', 'complete', 'done', 'finished'))::int AS completed_tasks
+         FROM boards b
+         JOIN workspace_members wm ON wm.workspace_id = b.workspace_id
+             AND wm.user_id = $2 AND wm.status = 'active'
+         LEFT JOIN board_members bm ON bm.board_id = b.id AND bm.user_id = $2
+         WHERE b.workspace_id = $1 AND (wm.role = 'owner' OR bm.user_id IS NOT NULL)
+         ORDER BY b.id`,
+        [req.params.id, req.user.id]
+    )
+
+    res.json({
+        workspace: workspaces[0],
+        boards,
+        can_edit_deadlines: membership.role === 'owner'
+    })
+})
+
 // POST /api/workspaces  { name, description?, goal?, category?, start_date?, end_date? }
 router.post('/', async (req, res) => {
     const body = req.body || {}
     const name = typeof body.name === 'string' ? body.name.trim() : ''
     if (!name) return res.status(400).json({ error: 'Workspace adı tələb olunur' })
     if (name.length > 100) return res.status(400).json({ error: 'Workspace adı maksimum 100 simvol ola bilər' })
+
+    const icon = body.icon === undefined ? 'layer-group' : body.icon
+    if (typeof icon !== 'string' || !WORKSPACE_ICONS.includes(icon)) {
+        return res.status(400).json({ error: 'Workspace ikonu seçimlərdən biri olmalıdır' })
+    }
+
+    let iconImage = null
+    if (body.icon_image !== undefined && body.icon_image !== null && body.icon_image !== '') {
+        if (
+            typeof body.icon_image !== 'string' ||
+            body.icon_image.length > MAX_WORKSPACE_ICON_IMAGE_LENGTH ||
+            !WORKSPACE_ICON_IMAGE_PATTERN.test(body.icon_image)
+        ) {
+            return res.status(400).json({ error: 'Workspace şəkli yanlışdır və ya çox böyükdür' })
+        }
+        iconImage = body.icon_image
+    }
 
     const description = optionalText(body.description, 'Təsvir', 2000)
     const goal = optionalText(body.goal, 'Məqsəd', 2000)
@@ -112,10 +220,10 @@ router.post('/', async (req, res) => {
 
     const workspace = await transaction(async (client) => {
         const ws = await client.query(
-            `INSERT INTO workspaces (name, owner_id, description, goal, category, start_date, end_date)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)
-             RETURNING id, name, owner_id, description, goal, category, start_date, end_date`,
-            [name, req.user.id, description.value, goal.value, category.value, startDate.value, endDate.value]
+            `INSERT INTO workspaces (name, owner_id, description, goal, category, start_date, end_date, icon, icon_image)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             RETURNING id, name, owner_id, description, goal, category, start_date, end_date, icon, icon_image`,
+            [name, req.user.id, description.value, goal.value, category.value, startDate.value, endDate.value, icon, iconImage]
         )
         await client.query(
             "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'owner')",
@@ -147,7 +255,7 @@ router.patch('/:id', async (req, res) => {
     if (!editableFields.some(has)) return res.status(400).json({ error: 'Dəyişiklik göndərilməyib' })
 
     const rows = await query(
-        `SELECT id, name, description, goal, category,
+        `SELECT id, name, description, goal, category, icon, icon_image,
                 to_char(start_date, 'YYYY-MM-DD') AS start_date,
                 to_char(end_date, 'YYYY-MM-DD') AS end_date
          FROM workspaces WHERE id = $1`,
@@ -174,7 +282,7 @@ router.patch('/:id', async (req, res) => {
         `UPDATE workspaces
          SET name = $2, description = $3, goal = $4, category = $5, start_date = $6, end_date = $7
          WHERE id = $1
-         RETURNING id, name, description, goal, category,
+         RETURNING id, name, description, goal, category, icon, icon_image,
                    to_char(start_date, 'YYYY-MM-DD') AS start_date,
                    to_char(end_date, 'YYYY-MM-DD') AS end_date`,
         [req.params.id, name.value, description.value, goal.value, category.value, startDate.value, endDate.value]
@@ -219,7 +327,7 @@ router.get('/:id/team', async (req, res) => {
 
     const canManage = me.perms.invite_members || me.perms.remove_members || me.perms.edit_member_titles || me.perms.manage_permissions
     const rows = await query(
-        `SELECT u.id AS user_id, ${FULL_NAME('u')} AS name, u.email, u.avatar_url, m.role, m.status, m.job_title, m.permissions AS stored,
+        `SELECT u.id AS user_id, ${FULL_NAME('u')} AS name, u.email, u.avatar_url, m.role, m.status, m.job_title, m.job_titles, m.permissions AS stored,
                 m.invited_at, m.responded_at, ${FULL_NAME('inv')} AS invited_by_name
          FROM workspace_members m
          JOIN users u ON u.id = m.user_id
@@ -238,18 +346,22 @@ router.get('/:id/team', async (req, res) => {
     }))
 
     const titles = await query(
-        `SELECT DISTINCT job_title FROM workspace_members WHERE workspace_id = $1 AND job_title <> '' ORDER BY job_title`,
+        `SELECT DISTINCT title AS job_title
+         FROM workspace_members
+         CROSS JOIN LATERAL unnest(job_titles) AS titles(title)
+         WHERE workspace_id = $1 AND title <> ''
+         ORDER BY title`,
         [req.params.id]
     )
 
     res.json({
         members,
         job_titles: titles.map(t => t.job_title),
-        me: { user_id: req.user.id, role: me.role, job_title: me.job_title, permissions: me.perms }
+        me: { user_id: req.user.id, role: me.role, job_title: me.job_title, job_titles: me.job_titles, permissions: me.perms }
     })
 })
 
-// POST /api/workspaces/:id/members  { email, role?, job_title? }
+// POST /api/workspaces/:id/members  { email, role?, job_titles? }
 // İstifadəçini e-poçtu (hesab adı) ilə dəvət edir: üzvlük 'pending' olur və istifadəçiyə bildiriş gedir.
 // İstifadəçi qəbul edənə qədər workspace-in heç bir məlumatına giriş əldə etmir.
 router.post('/:id/members', async (req, res) => {
@@ -260,10 +372,14 @@ router.post('/:id/members', async (req, res) => {
 
     const email = (req.body.email || '').trim().toLowerCase()
     const role = req.body.role || 'member'
-    const jobTitle = String(req.body.job_title || '').trim()
+    const jobTitleInput = req.body.job_titles === undefined ? req.body.job_title : req.body.job_titles
+    const parsedTitles = parseJobTitles(jobTitleInput)
+    if (parsedTitles.error) return res.status(400).json({ error: parsedTitles.error })
+    const jobTitles = parsedTitles.titles
+    const jobTitle = jobTitles[0] || ''
 
     if (!email) return res.status(400).json({ error: 'E-poçt tələb olunur' })
-    if (jobTitle && !me.perms.edit_member_titles) return forbid(res)
+    if (jobTitles.length && !me.perms.edit_member_titles) return forbid(res)
     if (!ASSIGNABLE_ROLES.includes(role)) return res.status(400).json({ error: 'Rol yanlışdır' })
     if (role === 'admin' && me.role !== 'owner') return res.status(403).json({ error: 'Admin rolunu yalnız workspace sahibi verə bilər' })
     if (jobTitle.length > 80) return res.status(400).json({ error: 'Vəzifə adı çox uzundur (maks. 80 simvol)' })
@@ -286,16 +402,16 @@ router.post('/:id/members', async (req, res) => {
             // əvvəl imtina edib və ya çıxarılıb: yenidən 'pending' olur, köhnə fərdi icazələr sıfırlanır
             await client.query(
                 `UPDATE workspace_members
-                 SET status = 'pending', role = $3, job_title = $4, permissions = '{}'::jsonb,
-                     invited_by = $5, invited_at = NOW(), responded_at = NULL, updated_at = NOW()
+                 SET status = 'pending', role = $3, job_title = $4, job_titles = $5::text[], permissions = '{}'::jsonb,
+                     invited_by = $6, invited_at = NOW(), responded_at = NULL, updated_at = NOW()
                  WHERE workspace_id = $1 AND user_id = $2`,
-                [workspaceId, user.id, role, jobTitle, req.user.id]
+                [workspaceId, user.id, role, jobTitle, jobTitles, req.user.id]
             )
         } else {
             await client.query(
-                `INSERT INTO workspace_members (workspace_id, user_id, role, status, job_title, invited_by, invited_at)
-                 VALUES ($1, $2, $3, 'pending', $4, $5, NOW())`,
-                [workspaceId, user.id, role, jobTitle, req.user.id]
+                `INSERT INTO workspace_members (workspace_id, user_id, role, status, job_title, job_titles, invited_by, invited_at)
+                 VALUES ($1, $2, $3, 'pending', $4, $5::text[], $6, NOW())`,
+                [workspaceId, user.id, role, jobTitle, jobTitles, req.user.id]
             )
         }
         await notify(user.id, workspaceId, req.user.id, 'invitation', client)
@@ -307,11 +423,11 @@ router.post('/:id/members', async (req, res) => {
     }
 
     res.status(201).json({
-        member: { user_id: user.id, name: user.name, email: user.email, role, status: 'pending', job_title: jobTitle }
+        member: { user_id: user.id, name: user.name, email: user.email, role, status: 'pending', job_title: jobTitle, job_titles: jobTitles }
     })
 })
 
-// PATCH /api/workspaces/:id/members/:userId  { job_title?, role?, permissions? }
+// PATCH /api/workspaces/:id/members/:userId  { job_titles?, role?, permissions? }
 //   vəzifə            -> 'edit_member_titles' icazəsi
 //   rol və icazələr   -> 'manage_permissions' icazəsi (owner-in rolu dəyişmir, öz rolunu və icazələrini dəyişmək olmaz,
 //                         admin rolunu və admin-in icazələrini yalnız owner dəyişir, özündə olmayan icazəni başqasına vermək olmaz)
@@ -325,15 +441,16 @@ router.patch('/:id/members/:userId', async (req, res) => {
     if (!target) return res.status(404).json({ error: 'Üzv tapılmadı' })
 
     const has = (key) => Object.prototype.hasOwnProperty.call(req.body, key)
-    const wantsTitle = has('job_title')
+    const wantsTitle = has('job_titles') || has('job_title')
     const wantsAccess = has('role') || has('permissions')
     if (!wantsTitle && !wantsAccess) return res.status(400).json({ error: 'Dəyişiklik göndərilməyib' })
 
-    let jobTitle = target.job_title
+    let jobTitles = target.job_titles || (target.job_title ? [target.job_title] : [])
     if (wantsTitle) {
         if (!me.perms.edit_member_titles) return forbid(res)
-        jobTitle = String(req.body.job_title || '').trim()
-        if (jobTitle.length > 80) return res.status(400).json({ error: 'Vəzifə adı çox uzundur (maks. 80 simvol)' })
+        const parsedTitles = parseJobTitles(has('job_titles') ? req.body.job_titles : req.body.job_title)
+        if (parsedTitles.error) return res.status(400).json({ error: parsedTitles.error })
+        jobTitles = parsedTitles.titles
     }
 
     let role = target.role
@@ -361,13 +478,67 @@ router.patch('/:id/members/:userId', async (req, res) => {
     }
 
     await query(
-        `UPDATE workspace_members SET role = $3, job_title = $4, permissions = $5::jsonb, updated_at = NOW()
+        `UPDATE workspace_members SET role = $3, job_title = $4, job_titles = $5::text[], permissions = $6::jsonb, updated_at = NOW()
          WHERE workspace_id = $1 AND user_id = $2`,
-        [workspaceId, targetId, role, jobTitle, JSON.stringify(stored)]
+        [workspaceId, targetId, role, jobTitles[0] || '', jobTitles, JSON.stringify(stored)]
     )
     res.json({
-        member: { user_id: targetId, role, job_title: jobTitle, status: target.status, permissions: effectivePermissions(role, stored) }
+        member: { user_id: targetId, role, job_title: jobTitles[0] || '', job_titles: jobTitles, status: target.status, permissions: effectivePermissions(role, stored) }
     })
+})
+
+// POST /api/workspaces/:id/transfer-ownership { user_id }
+router.post('/:id/transfer-ownership', async (req, res) => {
+    const workspaceId = Number(req.params.id)
+    const targetId = Number(req.body && req.body.user_id)
+    if (!Number.isSafeInteger(workspaceId) || workspaceId <= 0 || !Number.isSafeInteger(targetId) || targetId <= 0) {
+        return res.status(400).json({ error: 'Workspace və iştirakçı düzgün deyil' })
+    }
+
+    const result = await transaction(async client => {
+        const ownerRows = await client.query(
+            `SELECT w.owner_id, m.role
+             FROM workspaces w
+             JOIN workspace_members m ON m.workspace_id = w.id AND m.user_id = $2 AND m.status = 'active'
+             WHERE w.id = $1
+             FOR UPDATE OF w, m`,
+            [workspaceId, req.user.id]
+        )
+        if (ownerRows.rows.length === 0) return { status: 404, error: 'Workspace tapılmadı' }
+        if (Number(ownerRows.rows[0].owner_id) !== Number(req.user.id) || ownerRows.rows[0].role !== 'owner') {
+            return { status: 403, error: 'Sahibliyi yalnız workspace sahibi ötürə bilər' }
+        }
+        if (targetId === Number(req.user.id)) {
+            return { status: 400, error: 'Özünə sahibliyi ötürə bilməzsən' }
+        }
+
+        const targets = await client.query(
+            `SELECT role
+             FROM workspace_members
+             WHERE workspace_id = $1 AND user_id = $2 AND status = 'active'
+             FOR UPDATE`,
+            [workspaceId, targetId]
+        )
+        if (targets.rows.length === 0) return { status: 404, error: 'Yeni sahib workspace-in aktiv iştirakçısı olmalıdır' }
+        if (targets.rows[0].role === 'owner') return { status: 409, error: 'Bu iştirakçı artıq sahibdir' }
+
+        await client.query(
+            'UPDATE workspaces SET owner_id = $2 WHERE id = $1',
+            [workspaceId, targetId]
+        )
+        await client.query(
+            `UPDATE workspace_members
+             SET role = CASE WHEN user_id = $2 THEN 'owner' ELSE 'admin' END,
+                 permissions = '{}'::jsonb,
+                 updated_at = NOW()
+             WHERE workspace_id = $1 AND user_id IN ($2, $3)`,
+            [workspaceId, targetId, req.user.id]
+        )
+        return { status: 200 }
+    })
+
+    if (result.error) return res.status(result.status).json({ error: result.error })
+    res.json({ ok: true })
 })
 
 // DELETE /api/workspaces/:id/members/:userId
@@ -460,6 +631,7 @@ router.get('/:id/members/:userId/profile', async (req, res) => {
             role: target.role,
             status: target.status,
             job_title: target.job_title,
+            job_titles: target.job_titles,
             // fərdi icazələr yalnız onları idarə edə bilənə göstərilir
             permissions: me.perms.manage_permissions ? effectivePermissions(target.role, target.permissions) : undefined
         }
@@ -468,19 +640,29 @@ router.get('/:id/members/:userId/profile', async (req, res) => {
 
 // ---------------------------------------------------------------- Board yaratmaq
 
-// POST /api/workspaces/:id/boards  { title }
+// POST /api/workspaces/:id/boards  { title, duration_days }
 router.post('/:id/boards', async (req, res) => {
     const membership = await getMembership(req.params.id, req.user.id)
     if (!membership) return res.status(404).json({ error: 'Workspace tapılmadı' })
     if (membership.role !== 'owner') return forbid(res)
 
-    const title = (req.body.title || '').trim()
+    const body = req.body || {}
+    const title = typeof body.title === 'string' ? body.title.trim() : ''
     if (!title) return res.status(400).json({ error: 'Board adı tələb olunur' })
+    if (title.length > 100) return res.status(400).json({ error: 'Board adı maksimum 100 simvol ola bilər' })
+    const durationDays = body.duration_days
+    if (!Number.isSafeInteger(durationDays) || durationDays < 1 || durationDays > 3650) {
+        return res.status(400).json({ error: 'Board müddəti 1-3650 gün aralığında tam ədəd olmalıdır' })
+    }
 
     const board = await transaction(async (client) => {
         const created = await client.query(
-            'INSERT INTO boards (workspace_id, title) VALUES ($1, $2) RETURNING id, workspace_id, title',
-            [req.params.id, title]
+            `INSERT INTO boards (workspace_id, title, due_date)
+             VALUES ($1, $2, CURRENT_DATE + $3::integer)
+             RETURNING id, workspace_id, title,
+                       to_char(due_date, 'YYYY-MM-DD') AS due_date,
+                       to_char(created_at::date, 'YYYY-MM-DD') AS created_date`,
+            [req.params.id, title, durationDays]
         )
         const boardId = created.rows[0].id
 

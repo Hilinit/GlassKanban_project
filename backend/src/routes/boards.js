@@ -135,18 +135,38 @@ router.delete('/:id/members/:userId', async (req, res) => {
     res.json({ ok: true })
 })
 
-// PATCH /api/boards/:id  { title }
+// PATCH /api/boards/:id  { title?, due_date? }
 router.patch('/:id', async (req, res) => {
     const board = await getBoardForUser(req.params.id, req.user.id)
     if (!board) return res.status(404).json({ error: 'Board tapılmadı' })
     if (board.my_role !== 'owner') return forbid(res)
 
-    const title = (req.body.title || '').trim()
-    if (!title) return res.status(400).json({ error: 'Board adı boş ola bilməz' })
+    const body = req.body || {}
+    const has = key => Object.prototype.hasOwnProperty.call(body, key)
+    if (!has('title') && !has('due_date')) return res.status(400).json({ error: 'Dəyişiklik göndərilməyib' })
 
+    const title = has('title') ? (typeof body.title === 'string' ? body.title.trim() : '') : board.title
+    if (!title) return res.status(400).json({ error: 'Board adı boş ola bilməz' })
+    if (title.length > 100) return res.status(400).json({ error: 'Board adı maksimum 100 simvol ola bilər' })
+
+    let dueDate = board.due_date
+    if (has('due_date')) {
+        dueDate = body.due_date
+        if (dueDate === null || dueDate === '') {
+            dueDate = null
+        } else if (typeof dueDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+            return res.status(400).json({ error: 'Deadline düzgün tarix formatında olmalıdır' })
+        } else {
+            const parsedDate = new Date(`${dueDate}T00:00:00.000Z`)
+            if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== dueDate) {
+                return res.status(400).json({ error: 'Deadline düzgün tarix olmalıdır' })
+            }
+        }
+    }
     const rows = await query(
-        'UPDATE boards SET title = $1 WHERE id = $2 RETURNING id, workspace_id, title',
-        [title, board.id]
+        `UPDATE boards SET title = $1, due_date = $2 WHERE id = $3
+         RETURNING id, workspace_id, title, to_char(due_date, 'YYYY-MM-DD') AS due_date`,
+        [title, dueDate, board.id]
     )
     res.json({ board: rows[0] })
 })

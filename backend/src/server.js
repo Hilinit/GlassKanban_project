@@ -5,6 +5,7 @@ const express = require('express')
 const cors = require('cors')
 const { initDb, pool } = require('./db')
 const { migrationStatus } = require('./migrate')
+const { startDeadlineReminders } = require('./deadlineReminders')
 
 if (!process.env.JWT_SECRET) {
     console.error('JWT_SECRET təyin edilməyib (.env faylına bax).')
@@ -66,6 +67,7 @@ initDb()
             console.error('Əvvəlcə bazanı yeniləyin:  npm run migrate -- --yes   (təlimat: README.md)')
             process.exit(1)
         }
+        startDeadlineReminders()
         app.listen(PORT, () => console.log(`GlassKanban API ${PORT} portunda işləyir`))
     })
     .catch(err => {

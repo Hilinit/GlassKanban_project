@@ -18,6 +18,9 @@ with columns and tasks. Everything is stored in PostgreSQL.
 - Add, rename, delete and drag columns to reorder them
 - Create, edit, delete tasks; drag and drop between columns
 - Task description, priority, due date, assignee, comments
+- Task assignees can post timestamped progress notes that remain visible in the task history
+- Board creation with a planned duration, board deadlines, and a workspace Gantt view with overall/per-board completion statistics
+- Task deadline notifications to assignees 3 days and 1 day before the due date
 - Search and filters (priority, assignee); press `/` to jump to search
 - Styled pop-up dialogs for delete/leave confirmations and toast notifications (no browser alerts)
 - Instant (optimistic) UI updates; the board still refreshes every 6 seconds, so teammates see each other's changes

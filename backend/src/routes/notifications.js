@@ -20,6 +20,7 @@ router.get('/', async (req, res) => {
         `SELECT n.id, n.type, n.is_read, n.created_at, n.workspace_id, n.board_id, n.task_id,
                 n.actor_id, ${FULL_NAME('a')} AS actor_name,
                 b.title AS board_name, t.title AS task_title,
+                to_char(t.due_date, 'YYYY-MM-DD') AS task_due_date,
                 -- workspace adı yalnız dəvət bildirişində və ya istifadəçi hələ də aktiv üzv olduqda göstərilir
                 CASE WHEN n.type = 'invitation' OR EXISTS (
                          SELECT 1 FROM workspace_members me

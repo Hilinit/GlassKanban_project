@@ -5,6 +5,7 @@ const { getTaskForUser, getColumnForUser, getMembership } = require('../access')
 const { forbid, FULL_NAME } = require('../http')
 const { saveOrder, insertAt } = require('../order')
 const { notify } = require('../notify')
+const { isCompletedColumnTitle } = require('../columnStatus')
 
 const router = express.Router()
 router.use(requireAuth)
@@ -79,7 +80,82 @@ router.get('/:id', async (req, res) => {
          ORDER BY c.created_at, c.id`,
         [found.id]
     )
-    res.json({ task, comments })
+    const progressMessages = await query(
+        `SELECT p.id, p.message, p.created_at, p.user_id,
+                ${FULL_NAME('u')} AS user_name, u.avatar_url
+         FROM task_progress_messages p
+         LEFT JOIN users u ON u.id = p.user_id
+         WHERE p.task_id = $1
+         ORDER BY p.created_at, p.id`,
+        [found.id]
+    )
+    res.json({
+        task,
+        comments,
+        progress_messages: progressMessages.map(message => ({
+            ...message,
+            can_delete: found.my_role === 'owner' || Number(message.user_id) === Number(req.user.id)
+        })),
+        can_record_progress: found.my_role === 'owner' || Number(found.assignee_id) === Number(req.user.id)
+    })
+})
+
+// POST /api/tasks/:id/progress-messages { message }
+router.post('/:id/progress-messages', async (req, res) => {
+    const found = await getTaskForUser(req.params.id, req.user.id)
+    if (!found) return res.status(404).json({ error: 'Tapşırıq tapılmadı' })
+    if (found.my_role !== 'owner' && Number(found.assignee_id) !== Number(req.user.id)) return forbid(res)
+
+    const body = req.body || {}
+    const message = typeof body.message === 'string' ? body.message.trim() : ''
+    if (!message) return res.status(400).json({ error: 'İcra qeydi boş ola bilməz' })
+    if (message.length > 2000) return res.status(400).json({ error: 'İcra qeydi maksimum 2000 simvol ola bilər' })
+
+    const rows = await query(
+        `INSERT INTO task_progress_messages (task_id, user_id, message)
+         VALUES ($1, $2, $3)
+         RETURNING id, message, created_at, user_id`,
+        [found.id, req.user.id, message]
+    )
+    const userRows = await query(
+        `SELECT ${FULL_NAME('users')} AS user_name, avatar_url FROM users WHERE id = $1`,
+        [req.user.id]
+    )
+    res.status(201).json({
+        progress_message: {
+            ...rows[0],
+            user_name: userRows[0].user_name,
+            avatar_url: userRows[0].avatar_url,
+            can_delete: true
+        }
+    })
+})
+
+// DELETE /api/tasks/:id/progress-messages/:messageId
+router.delete('/:id/progress-messages/:messageId', async (req, res) => {
+    const found = await getTaskForUser(req.params.id, req.user.id)
+    if (!found) return res.status(404).json({ error: 'Tapşırıq tapılmadı' })
+
+    const messageId = Number(req.params.messageId)
+    if (!Number.isSafeInteger(messageId) || messageId < 1) {
+        return res.status(404).json({ error: 'İcra qeydi tapılmadı' })
+    }
+
+    const messages = await query(
+        'SELECT id, user_id FROM task_progress_messages WHERE id = $1 AND task_id = $2',
+        [messageId, found.id]
+    )
+    if (messages.length === 0) return res.status(404).json({ error: 'İcra qeydi tapılmadı' })
+
+    if (found.my_role !== 'owner' && Number(messages[0].user_id) !== Number(req.user.id)) {
+        return res.status(403).json({ error: 'Yalnız öz icra qeydlərini silə bilərsən' })
+    }
+
+    await query(
+        'DELETE FROM task_progress_messages WHERE id = $1 AND task_id = $2',
+        [messageId, found.id]
+    )
+    res.json({ ok: true })
 })
 
 // PATCH /api/tasks/:id  { title?, description?, priority?, due_date?, assignee_id? }
@@ -117,23 +193,27 @@ router.patch('/:id/completion-evidence', async (req, res) => {
     if (!found) return res.status(404).json({ error: 'Tapşırıq tapılmadı' })
     const body = req.body || {}
 
-    const lastColumn = await query(
-        'SELECT id FROM columns WHERE board_id = $1 ORDER BY position DESC, id DESC LIMIT 1',
-        [found.board_id]
-    )
-    if (lastColumn.length === 0 || lastColumn[0].id !== found.column_id) {
-        return res.status(400).json({ error: 'Link və qeyd yalnız tamamlanmış tapşırığa əlavə edilə bilər' })
-    }
+    const hasLink = Object.prototype.hasOwnProperty.call(body, 'completion_link')
+    const hasNote = Object.prototype.hasOwnProperty.call(body, 'completion_note')
+    if (!hasLink && !hasNote) return res.status(400).json({ error: 'Saxlanılacaq məlumat göndərilməyib' })
+    if (found.my_role !== 'owner' && Number(found.assignee_id) !== Number(req.user.id)) return forbid(res)
 
-    const link = body.completion_link === undefined ? '' : body.completion_link
-    const note = body.completion_note === undefined ? '' : body.completion_note
-    if (typeof link !== 'string' || link.length > 2000) {
+    const link = hasLink ? body.completion_link : undefined
+    const note = hasNote ? body.completion_note : undefined
+    if (hasLink && (typeof link !== 'string' || link.length > 2000)) {
         return res.status(400).json({ error: 'Link düzgün olmalı və 2000 simvoldan uzun olmamalıdır' })
     }
-    if (typeof note !== 'string' || note.trim().length > 2000) {
+    if (hasNote && (typeof note !== 'string' || note.trim().length > 2000)) {
         return res.status(400).json({ error: 'Qeyd maksimum 2000 simvol ola bilər' })
     }
-    if (link.trim()) {
+    if (hasLink && link.trim()) {
+        const taskColumn = await query(
+            'SELECT title FROM columns WHERE id = $1 AND board_id = $2',
+            [found.column_id, found.board_id]
+        )
+        if (taskColumn.length === 0 || !isCompletedColumnTitle(taskColumn[0].title)) {
+            return res.status(400).json({ error: 'Link yalnız tamamlanmış tapşırığa əlavə edilə bilər' })
+        }
         try {
             const parsed = new URL(link.trim())
             if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('Unsupported protocol')
@@ -143,8 +223,11 @@ router.patch('/:id/completion-evidence', async (req, res) => {
     }
 
     await query(
-        'UPDATE tasks SET completion_link = $1, completion_note = $2 WHERE id = $3',
-        [link.trim(), note.trim(), found.id]
+        `UPDATE tasks
+         SET completion_link = CASE WHEN $1 THEN $2 ELSE completion_link END,
+             completion_note = CASE WHEN $3 THEN $4 ELSE completion_note END
+         WHERE id = $5`,
+        [hasLink, hasLink ? link.trim() : null, hasNote, hasNote ? note.trim() : null, found.id]
     )
     res.json({ task: await loadTask(found.id) })
 })

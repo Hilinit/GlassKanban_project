@@ -16,8 +16,8 @@ function formFromWorkspace(workspace) {
         description: workspace.description || '',
         goal: workspace.goal || '',
         category: workspace.category || '',
-        start_date: workspace.start_date || '',
-        end_date: workspace.end_date || ''
+        start_date: workspace.start_date ? String(workspace.start_date).slice(0, 10) : '',
+        end_date: workspace.end_date ? String(workspace.end_date).slice(0, 10) : ''
     }
 }
 

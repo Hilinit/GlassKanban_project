@@ -7,6 +7,7 @@ import { api } from '@/lib/api'
 import { useRequireAuth } from '@/lib/auth'
 import { BOARD_BACKGROUNDS } from '@/lib/colors'
 import { daysUntil } from '@/lib/format'
+import { COLUMN_STATUS_OPTIONS, getColumnStatus } from '@/lib/columnStatus'
 import { useUI } from '@/components/UIProvider'
 import Header from '@/components/Header'
 import LoadingScreen from '@/components/LoadingScreen'
@@ -37,6 +38,7 @@ export default function BoardPage() {
     const [boardTitle, setBoardTitle] = useState('')
     const [addingColumn, setAddingColumn] = useState(false)
     const [newColumnTitle, setNewColumnTitle] = useState('')
+    const [newColumnPreset, setNewColumnPreset] = useState('')
     const [bgId, setBgId] = useState('default')
     const [showBgPicker, setShowBgPicker] = useState(false)
     const [showMembers, setShowMembers] = useState(false)
@@ -195,12 +197,13 @@ export default function BoardPage() {
 
     async function addColumn(e) {
         e.preventDefault()
-        const trimmed = newColumnTitle.trim()
+        const trimmed = newColumnPreset === 'custom' ? newColumnTitle.trim() : newColumnPreset
         if (!trimmed) return
         try {
             const result = await run(() => api(`/api/boards/${boardId}/columns`, { method: 'POST', body: { title: trimmed } }))
             setData(d => ({ ...d, columns: [...d.columns, result.column] }))
             setNewColumnTitle('')
+            setNewColumnPreset('')
             setAddingColumn(false)
         } catch (err) {
             toast(err.message, 'error')
@@ -401,13 +404,18 @@ export default function BoardPage() {
 
     const canManageBoard = data.role === 'owner'
 
-    // Statistika: son sütun "tamamlanıb" sayılır
-    const lastIndex = data.columns.length - 1
-    const hasDoneColumn = data.columns.length > 1
+    // Statistika sütunun sırasından yox, onun status adından hesablanır.
+    const doneColumnIds = new Set(data.columns
+        .filter(column => getColumnStatus(column.title) === 'done')
+        .map(column => column.id))
+    const hasDoneColumn = doneColumnIds.size > 0
     const totalTasks = data.columns.reduce((sum, c) => sum + c.tasks.length, 0)
-    const doneTasks = hasDoneColumn ? data.columns[lastIndex].tasks.length : 0
-    const overdueTasks = data.columns.reduce((sum, c, i) => {
-        if (hasDoneColumn && i === lastIndex) return sum
+    const doneTasks = data.columns.reduce((sum, column) => (
+        sum + (doneColumnIds.has(column.id) ? column.tasks.length : 0)
+    ), 0)
+    const overdueTasks = data.columns.reduce((sum, c) => {
+        const status = getColumnStatus(c.title)
+        if (status === 'done' || status === 'cancelled') return sum
         return sum + c.tasks.filter(t => t.due_date && daysUntil(t.due_date) < 0).length
     }, 0)
     const progress = totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 0
@@ -602,7 +610,7 @@ export default function BoardPage() {
                     <span className="stat-chip stat-danger"><i className="fa-regular fa-clock"></i> {overdueTasks} gecikmiş</span>
                 )}
                 {hasDoneColumn && totalTasks > 0 && (
-                    <div className="progress-wrap" title="Son sütundakı kartların payı (tamamlanma)">
+                    <div className="progress-wrap" title="Tamamlanmış sütunlardakı kartların payı">
                         <div className="progress"><div className="progress-fill" style={{ width: `${progress}%` }}></div></div>
                         <span>{progress}% tamamlanıb</span>
                     </div>
@@ -635,7 +643,7 @@ export default function BoardPage() {
                                     index={index}
                                     tasks={visibleTasks(column)}
                                     filtersActive={filtersActive}
-                                    isDone={hasDoneColumn && index === lastIndex}
+                                    status={getColumnStatus(column.title)}
                                     actions={actions}
                                     permissions={data.permissions}
                                     onOpenTask={setOpenTaskId}
@@ -646,17 +654,43 @@ export default function BoardPage() {
                             {data.permissions.create_column && <div className="add-column">
                                 {addingColumn ? (
                                     <form onSubmit={addColumn}>
-                                        <input
+                                        <select
                                             className="input"
                                             autoFocus
-                                            placeholder="Sütun adı"
-                                            value={newColumnTitle}
-                                            onChange={e => setNewColumnTitle(e.target.value)}
-                                            onKeyDown={e => { if (e.key === 'Escape') { setAddingColumn(false); setNewColumnTitle('') } }}
-                                        />
+                                            value={newColumnPreset}
+                                            onChange={e => {
+                                                setNewColumnPreset(e.target.value)
+                                                setNewColumnTitle('')
+                                            }}
+                                            onKeyDown={e => { if (e.key === 'Escape') { setAddingColumn(false); setNewColumnPreset(''); setNewColumnTitle('') } }}
+                                            required
+                                        >
+                                            <option value="" disabled>Status seçin</option>
+                                            {COLUMN_STATUS_OPTIONS.map(option => (
+                                                <option key={option.value} value={option.value}>{option.label}</option>
+                                            ))}
+                                            <option value="custom">Fərdi sütun...</option>
+                                        </select>
+                                        {newColumnPreset === 'custom' && (
+                                            <input
+                                                className="input"
+                                                autoFocus
+                                                placeholder="Fərdi sütun adı"
+                                                value={newColumnTitle}
+                                                onChange={e => setNewColumnTitle(e.target.value)}
+                                                onKeyDown={e => {
+                                                    if (e.key === 'Escape') {
+                                                        setAddingColumn(false)
+                                                        setNewColumnPreset('')
+                                                        setNewColumnTitle('')
+                                                    }
+                                                }}
+                                                required
+                                            />
+                                        )}
                                         <div className="inline-actions">
                                             <button className="btn" type="submit">Əlavə et</button>
-                                            <button className="btn-cancel" type="button" aria-label="Bağla" onClick={() => { setAddingColumn(false); setNewColumnTitle('') }}>
+                                            <button className="btn-cancel" type="button" aria-label="Bağla" onClick={() => { setAddingColumn(false); setNewColumnPreset(''); setNewColumnTitle('') }}>
                                                 <i className="fa-solid fa-xmark"></i>
                                             </button>
                                         </div>

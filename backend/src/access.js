@@ -18,22 +18,22 @@ async function one(sql, id, userId) {
     return withPerms(rows[0])
 }
 
-// Workspace üzvlüyü (yalnız aktiv). Qaytarır: { role, job_title, perms } və ya null
+// Workspace üzvlüyü (yalnız aktiv). Qaytarır: { role, job_title, job_titles, perms } və ya null
 async function getMembership(workspaceId, userId) {
     const rows = await query(
-        `SELECT role AS my_role, job_title, permissions AS my_permissions
+        `SELECT role AS my_role, job_title, job_titles, permissions AS my_permissions
          FROM workspace_members
          WHERE workspace_id = $1 AND user_id = $2 AND status = 'active'`,
         [workspaceId, userId]
     )
     const row = withPerms(rows[0])
-    return row && { role: row.my_role, job_title: row.job_title, perms: row.perms }
+    return row && { role: row.my_role, job_title: row.job_title, job_titles: row.job_titles, perms: row.perms }
 }
 
 // Üzvlük sətri istənilən statusda (üzv əlavə etmə/çıxarma zamanı mövcud sətri görmək üçün)
 async function getAnyMembership(workspaceId, userId) {
     const rows = await query(
-        'SELECT role, status, job_title, permissions FROM workspace_members WHERE workspace_id = $1 AND user_id = $2',
+        'SELECT role, status, job_title, job_titles, permissions FROM workspace_members WHERE workspace_id = $1 AND user_id = $2',
         [workspaceId, userId]
     )
     return rows[0] || null

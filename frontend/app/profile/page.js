@@ -1,38 +1,16 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { api } from '@/lib/api'
+import { api, clearSession } from '@/lib/api'
 import { useRequireAuth } from '@/lib/auth'
 import { ROLE_LABELS } from '@/lib/permissions'
+import { resizeImage } from '@/lib/image'
 import { useUI } from '@/components/UIProvider'
+import { formatJobTitles } from '@/lib/jobTitles'
 import Header from '@/components/Header'
 import Avatar from '@/components/Avatar'
 import LoadingScreen from '@/components/LoadingScreen'
-
-// Şəkli brauzerdə 256px-ə kiçildir (bazada kiçik ölçüdə saxlanılır)
-function resizeImage(file) {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onerror = () => reject(new Error('Şəkil oxunmadı'))
-        reader.onload = () => {
-            const img = new Image()
-            img.onerror = () => reject(new Error('Bu fayl şəkil deyil'))
-            img.onload = () => {
-                const size = 256
-                const scale = Math.max(size / img.width, size / img.height)
-                const canvas = document.createElement('canvas')
-                canvas.width = size
-                canvas.height = size
-                const w = img.width * scale
-                const h = img.height * scale
-                canvas.getContext('2d').drawImage(img, (size - w) / 2, (size - h) / 2, w, h) // mərkəzdən kvadrat kəsik
-                resolve(canvas.toDataURL('image/jpeg', 0.85))
-            }
-            img.src = reader.result
-        }
-        reader.readAsDataURL(file)
-    })
-}
+import Modal from '@/components/Modal'
 
 // Şəxsi profil: ümumi məlumatlar (bütün workspace-lərdə eyni) və AYRICA mənim workspace rollarım
 export default function ProfilePage() {
@@ -50,6 +28,11 @@ export default function ProfilePage() {
     const [error, setError] = useState('')
     const [saving, setSaving] = useState(false)
     const [editing, setEditing] = useState(false)
+    const [deleteAccountOpen, setDeleteAccountOpen] = useState(false)
+    const [deletePassword, setDeletePassword] = useState('')
+    const [deleteAccountError, setDeleteAccountError] = useState('')
+    const [sharedWorkspaces, setSharedWorkspaces] = useState([])
+    const [deletingAccount, setDeletingAccount] = useState(false)
 
     function fill(p) {
         setProfile(p)
@@ -106,6 +89,25 @@ export default function ProfilePage() {
         setSaving(false)
     }
 
+    async function deleteAccount(e) {
+        e.preventDefault()
+        setDeleteAccountError('')
+        setSharedWorkspaces([])
+        setDeletingAccount(true)
+        try {
+            await api('/api/profile', { method: 'DELETE', body: { password: deletePassword } })
+            clearSession()
+            window.location.href = '/register'
+        } catch (err) {
+            setDeleteAccountError(err.message)
+            if (Array.isArray(err.data && err.data.shared_workspaces)) {
+                setSharedWorkspaces(err.data.shared_workspaces)
+            }
+        } finally {
+            setDeletingAccount(false)
+        }
+    }
+
     if (!user) return <LoadingScreen />
 
     return (
@@ -144,9 +146,18 @@ export default function ProfilePage() {
                         <div className="section-bar">
                             <h3 className="profile-split"><i className="fa-regular fa-id-card"></i> Şəxsi məlumatlar</h3>
                             {!editing && (
-                                <button className="btn-cancel btn-small" type="button" onClick={beginEditing}>
-                                    <i className="fa-solid fa-pen"></i> Redaktə et
-                                </button>
+                                <div className="profile-actions">
+                                    <button className="btn-cancel btn-small" type="button" onClick={beginEditing}>
+                                        <i className="fa-solid fa-pen"></i> Redaktə et
+                                    </button>
+                                    <button className="btn-danger btn-small" type="button" onClick={() => {
+                                        setDeleteAccountError('')
+                                        setSharedWorkspaces([])
+                                        setDeleteAccountOpen(true)
+                                    }}>
+                                        <i className="fa-regular fa-trash-can"></i> Hesabı sil
+                                    </button>
+                                </div>
                             )}
                         </div>
                         <p className="hint" style={{ marginTop: 0, marginBottom: 14 }}>Bu məlumatlar bütün workspace-lərdə eynidir.</p>
@@ -216,13 +227,72 @@ export default function ProfilePage() {
                                 <strong>{w.name}</strong>
                                 <div className="chip-row">
                                     <span className="role-tag">{ROLE_LABELS[w.role]}</span>
-                                    <span className="meta-chip"><i className="fa-solid fa-briefcase"></i> {w.job_title || 'Vəzifə təyin edilməyib'}</span>
+                                    <span className="meta-chip"><i className="fa-solid fa-briefcase"></i> {formatJobTitles(w.job_titles, w.job_title) || 'Vəzifə təyin edilməyib'}</span>
                                     <Link href={`/workspace/${w.id}`} className="btn-cancel btn-small">Aç</Link>
                                 </div>
                             </div>
                         ))}
                     </div>
                 </section>
+            )}
+
+            {deleteAccountOpen && (
+                <Modal
+                    title="Hesabı həmişəlik sil"
+                    onClose={() => {
+                        if (deletingAccount) return
+                        setDeleteAccountOpen(false)
+                        setDeletePassword('')
+                    }}
+                >
+                    <form onSubmit={deleteAccount}>
+                        <p className="confirm-text">
+                            Bu əməliyyat geri qaytarılmır. Hesabın və şəxsi məlumatların silinəcək. Davam etmək üçün şifrəni təsdiqlə.
+                        </p>
+                        {deleteAccountError && <div className="error-box">{deleteAccountError}</div>}
+                        {sharedWorkspaces.length > 0 && (
+                            <div className="error-box">
+                                <p>Bu workspace-lərin sahibliyini əvvəlcə başqa iştirakçıya ötür:</p>
+                                <ul>
+                                    {sharedWorkspaces.map(workspace => (
+                                        <li key={workspace.id}>
+                                            <Link href={`/workspace/${workspace.id}/team`}>{workspace.name} — Komanda</Link>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+                        <div className="field">
+                            <label htmlFor="delete-account-password">Şifrə</label>
+                            <input
+                                id="delete-account-password"
+                                className="input"
+                                type="password"
+                                autoComplete="current-password"
+                                value={deletePassword}
+                                onChange={event => setDeletePassword(event.target.value)}
+                                disabled={deletingAccount}
+                                required
+                            />
+                        </div>
+                        <div className="modal-actions">
+                            <button
+                                className="btn-cancel"
+                                type="button"
+                                disabled={deletingAccount}
+                                onClick={() => {
+                                    setDeleteAccountOpen(false)
+                                    setDeletePassword('')
+                                }}
+                            >
+                                Ləğv et
+                            </button>
+                            <button className="btn-danger-solid" type="submit" disabled={deletingAccount}>
+                                {deletingAccount ? 'Silinir...' : 'Hesabı həmişəlik sil'}
+                            </button>
+                        </div>
+                    </form>
+                </Modal>
             )}
         </div>
     )

@@ -4,6 +4,7 @@ import { api } from '@/lib/api'
 import Modal from '@/components/Modal'
 import Avatar from '@/components/Avatar'
 import { PERMISSION_LIST, ROLE_LABELS, STATUS_LABELS } from '@/lib/permissions'
+import { formatJobTitles } from '@/lib/jobTitles'
 
 // Üzvün profili: ÜMUMİ profil və AYRICA yalnız bu workspace-dəki rol, vəzifə və status.
 // Başqa workspace-lərdəki üzvlük barədə heç bir məlumat bura gəlmir.
@@ -40,7 +41,7 @@ export default function MemberProfileModal({ workspaceId, userId, onClose }) {
                         <h4>Bu workspace-də</h4>
                         <dl className="profile-list">
                             <dt>Rol</dt><dd>{ROLE_LABELS[data.membership.role]}</dd>
-                            <dt>Vəzifə</dt><dd>{data.membership.job_title || <em className="muted">Təyin edilməyib</em>}</dd>
+                            <dt>Vəzifələr</dt><dd>{formatJobTitles(data.membership.job_titles, data.membership.job_title) || <em className="muted">Təyin edilməyib</em>}</dd>
                             <dt>Status</dt><dd><span className={`status-tag status-${data.membership.status}`}>{STATUS_LABELS[data.membership.status]}</span></dd>
                         </dl>
                         {data.membership.permissions && (

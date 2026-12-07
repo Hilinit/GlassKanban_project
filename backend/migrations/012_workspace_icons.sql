@@ -1,0 +1,5 @@
+ALTER TABLE workspaces
+    ADD COLUMN IF NOT EXISTS icon VARCHAR(40) NOT NULL DEFAULT 'layer-group';
+
+ALTER TABLE workspaces
+    ADD COLUMN IF NOT EXISTS icon_image TEXT;

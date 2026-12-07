@@ -5,6 +5,7 @@ import Modal from '@/components/Modal'
 import { useUI } from '@/components/UIProvider'
 import Avatar from '@/components/Avatar'
 import { dateFromToday, formatDateTime } from '@/lib/format'
+import { getColumnStatus } from '@/lib/columnStatus'
 
 const PRIORITIES = [
     { value: 'low', label: 'Aşağı' },
@@ -24,6 +25,7 @@ export default function TaskModal({ taskId, columns, members, user, permissions,
     const { toast, confirm } = useUI()
     const [task, setTask] = useState(null)
     const [comments, setComments] = useState([])
+    const [canRecordProgress, setCanRecordProgress] = useState(false)
     const [error, setError] = useState('')
     const [saving, setSaving] = useState(false)
 
@@ -35,21 +37,40 @@ export default function TaskModal({ taskId, columns, members, user, permissions,
     const [assigneeId, setAssigneeId] = useState('')
     const [columnId, setColumnId] = useState('')
     const [completionLink, setCompletionLink] = useState('')
-    const [completionNote, setCompletionNote] = useState('')
+    const [progressMessages, setProgressMessages] = useState([])
+    const [progressText, setProgressText] = useState('')
+    const [progressQuery, setProgressQuery] = useState('')
+    const [deletingProgressMessageId, setDeletingProgressMessageId] = useState(null)
     const [savingEvidence, setSavingEvidence] = useState(false)
 
     const [commentText, setCommentText] = useState('')
     const canEdit = permissions.edit_task
     const canAssign = permissions.assign_task
     const canMove = permissions.move_task
-    const canSave = canEdit || canAssign || Boolean(canMove && task && Number(columnId) !== task.column_id)
-    const isComplete = task && columns.length > 1 && Number(task.column_id) === columns[columns.length - 1].id
+    const isAssignedExecutor = task && Number(task.assignee_id) === Number(user.id) && !canEdit
+    const canMoveFromModal = canMove && !isAssignedExecutor
+    const canSave = canEdit || canAssign || Boolean(canMoveFromModal && task && Number(columnId) !== task.column_id)
+    const taskColumn = task && columns.find(column => column.id === task.column_id)
+    const isComplete = taskColumn && getColumnStatus(taskColumn.title) === 'done'
+    const progressSearch = progressQuery.trim().toLocaleLowerCase()
+    const visibleProgressMessages = [...progressMessages].reverse().filter(message => (
+        !progressSearch ||
+        message.message.toLocaleLowerCase().includes(progressSearch) ||
+        (message.user_name || '').toLocaleLowerCase().includes(progressSearch)
+    ))
 
     useEffect(() => {
+        setProgressMessages([])
+        setProgressText('')
+        setProgressQuery('')
+        setDeletingProgressMessageId(null)
+        setCanRecordProgress(false)
         api(`/api/tasks/${taskId}`)
             .then(data => {
                 setTask(data.task)
                 setComments(data.comments)
+                setProgressMessages(data.progress_messages || [])
+                setCanRecordProgress(data.can_record_progress)
                 setTitle(data.task.title)
                 setDescription(data.task.description || '')
                 setPriority(data.task.priority)
@@ -57,10 +78,69 @@ export default function TaskModal({ taskId, columns, members, user, permissions,
                 setAssigneeId(data.task.assignee_id ? String(data.task.assignee_id) : '')
                 setColumnId(String(data.task.column_id))
                 setCompletionLink(data.task.completion_link || '')
-                setCompletionNote(data.task.completion_note || '')
             })
             .catch(err => setError(err.message))
     }, [taskId])
+
+    async function addProgressMessage() {
+        const message = progressText.trim()
+        if (!message || savingEvidence) return
+        setSavingEvidence(true)
+        try {
+            const data = await api(`/api/tasks/${taskId}/progress-messages`, {
+                method: 'POST',
+                body: { message }
+            })
+            setProgressMessages(current => [...current, data.progress_message])
+            setProgressText('')
+            toast('İcra qeydi göndərildi', 'success')
+            onChanged()
+        } catch (err) {
+            toast(err.message, 'error')
+        } finally {
+            setSavingEvidence(false)
+        }
+    }
+
+    async function deleteProgressMessage(message) {
+        const ok = await confirm({
+            title: 'İcra qeydini sil',
+            message: 'Bu icra qeydi həmişəlik silinəcək.',
+            confirmText: 'Sil'
+        })
+        if (!ok) return
+
+        setDeletingProgressMessageId(message.id)
+        try {
+            await api(`/api/tasks/${taskId}/progress-messages/${message.id}`, { method: 'DELETE' })
+            setProgressMessages(current => current.filter(item => item.id !== message.id))
+            toast('İcra qeydi silindi', 'success')
+            onChanged()
+        } catch (err) {
+            toast(err.message, 'error')
+        } finally {
+            setDeletingProgressMessageId(null)
+        }
+    }
+
+    async function saveCompletionLink(e) {
+        e.preventDefault()
+        setSavingEvidence(true)
+        try {
+            const data = await api(`/api/tasks/${taskId}/completion-evidence`, {
+                method: 'PATCH',
+                body: { completion_link: completionLink }
+            })
+            setTask(data.task)
+            setCompletionLink(data.task.completion_link || '')
+            toast('Tamamlanma linki saxlanıldı', 'success')
+            onChanged()
+        } catch (err) {
+            toast(err.message, 'error')
+        } finally {
+            setSavingEvidence(false)
+        }
+    }
 
     async function handleSave(e) {
         e.preventDefault()
@@ -83,29 +163,8 @@ export default function TaskModal({ taskId, columns, members, user, permissions,
                 await api(`/api/tasks/${taskId}`, { method: 'PATCH', body })
             }
 
-            async function saveCompletionEvidence(e) {
-                e.preventDefault()
-                setSavingEvidence(true)
-                try {
-                    const data = await api(`/api/tasks/${taskId}/completion-evidence`, {
-                        method: 'PATCH',
-                        body: {
-                            completion_link: completionLink,
-                            completion_note: completionNote
-                        }
-                    })
-                    setTask(data.task)
-                    toast('Tamamlanma linki və qeydi yadda saxlanıldı', 'success')
-                    onChanged()
-                } catch (err) {
-                    toast(err.message, 'error')
-                } finally {
-                    setSavingEvidence(false)
-                }
-            }
-
             // Başqa sütun seçilibsə, tapşırığı oraya köçür (sona)
-            if (canMove && Number(columnId) !== task.column_id) {
+            if (canMoveFromModal && Number(columnId) !== task.column_id) {
                 const target = columns.find(c => c.id === Number(columnId))
                 await api(`/api/tasks/${taskId}/move`, {
                     method: 'PATCH',
@@ -246,7 +305,7 @@ export default function TaskModal({ taskId, columns, members, user, permissions,
                             </div>
                             <div className="field">
                                 <label>Sütun</label>
-                                <select className="input" value={columnId} onChange={e => setColumnId(e.target.value)} disabled={!canMove}>
+                                <select className="input" value={columnId} onChange={e => setColumnId(e.target.value)} disabled={!canMoveFromModal}>
                                     {columns.map(c => (
                                         <option key={c.id} value={c.id}>{c.title}</option>
                                     ))}
@@ -270,9 +329,104 @@ export default function TaskModal({ taskId, columns, members, user, permissions,
                     </form>
 
                     <div className="task-modal-side">
-                    {isComplete && (
-                        <form className="completion-evidence" onSubmit={saveCompletionEvidence}>
-                            <h3><i className="fa-solid fa-circle-check"></i> Tamamlanma məlumatı</h3>
+                    <section className="progress-messages">
+                        <h3><i className="fa-solid fa-list-check"></i> İcra qeydləri ({progressMessages.length})</h3>
+                        {canRecordProgress ? (
+                            <div className="progress-message-form">
+                                <label className="progress-message-label" htmlFor={`progress-note-${taskId}`}>Yeni qeyd</label>
+                                <textarea
+                                    id={`progress-note-${taskId}`}
+                                    className="input"
+                                    rows={3}
+                                    maxLength={2000}
+                                    placeholder="Görülən iş, növbəti addım və ya maneə..."
+                                    value={progressText}
+                                    onChange={e => setProgressText(e.target.value)}
+                                    onKeyDown={e => {
+                                        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && progressText.trim() && !savingEvidence) {
+                                            e.preventDefault()
+                                            addProgressMessage()
+                                        }
+                                    }}
+                                />
+                                <div className="progress-message-form-footer">
+                                    <span className="progress-message-hint">
+                                        {progressText.length}/2000
+                                    </span>
+                                    <button
+                                        className="btn btn-small"
+                                        type="button"
+                                        onClick={addProgressMessage}
+                                        disabled={savingEvidence || !progressText.trim()}
+                                    >
+                                        <i className="fa-solid fa-paper-plane"></i>
+                                        {savingEvidence ? 'Göndərilir...' : 'Qeyd göndər'}
+                                    </button>
+                                </div>
+                            </div>
+                        ) : (
+                            <p className="progress-message-hint">Qeyd əlavə etmək üçün tapşırıq sizə təyin olunmalı və ya lövhənin sahibi olmalısınız.</p>
+                        )}
+                        {progressMessages.length > 0 && (
+                            <div className="progress-message-history">
+                                <div className="progress-message-history-head">
+                                    <span>Tarixçə · yenilər əvvəl</span>
+                                    <input
+                                        className="input progress-message-search"
+                                        type="search"
+                                        aria-label="İcra qeydlərində axtar"
+                                        placeholder="Qeydlərdə axtar..."
+                                        value={progressQuery}
+                                        onChange={e => setProgressQuery(e.target.value)}
+                                    />
+                                </div>
+                                {visibleProgressMessages.length === 0 ? (
+                                    <div className="progress-message-empty">Axtarışa uyğun qeyd tapılmadı.</div>
+                                ) : (
+                                    <div className="progress-message-list">
+                                        {visibleProgressMessages.map(message => (
+                                            <article className="progress-message" key={message.id}>
+                                                <Avatar
+                                                    user={{ name: message.user_name, avatar_url: message.avatar_url }}
+                                                    size="small"
+                                                />
+                                                <div className="progress-message-content">
+                                                    <div className="progress-message-meta">
+                                                        <strong>{message.user_name || 'Silinmiş istifadəçi'}</strong>
+                                                        <div className="progress-message-tools">
+                                                            <time dateTime={message.created_at}>{formatDateTime(message.created_at)}</time>
+                                                            {message.can_delete && (
+                                                                <button
+                                                                    className="progress-message-delete"
+                                                                    type="button"
+                                                                    title="İcra qeydini sil"
+                                                                    aria-label="İcra qeydini sil"
+                                                                    disabled={deletingProgressMessageId === message.id}
+                                                                    onClick={() => deleteProgressMessage(message)}
+                                                                >
+                                                                    <i className={deletingProgressMessageId === message.id ? 'fa-solid fa-spinner fa-spin' : 'fa-regular fa-trash-can'}></i>
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                    <p>{message.message}</p>
+                                                </div>
+                                            </article>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                        {progressMessages.length === 0 && (
+                            <div className="progress-message-empty">
+                                <i className="fa-regular fa-note-sticky"></i>
+                                <span>Hələ qeyd yoxdur. İlk qeyddə görülən işi və növbəti addımı paylaş.</span>
+                            </div>
+                        )}
+                    </section>
+                    {isComplete && (canRecordProgress ? (
+                        <form className="completion-evidence" onSubmit={saveCompletionLink}>
+                            <h3><i className="fa-solid fa-circle-check"></i> Tamamlanma linki</h3>
                             <div className="field">
                                 <label htmlFor="completion-link">Link</label>
                                 <input
@@ -284,23 +438,16 @@ export default function TaskModal({ taskId, columns, members, user, permissions,
                                     onChange={e => setCompletionLink(e.target.value)}
                                 />
                             </div>
-                            <div className="field">
-                                <label htmlFor="completion-note">Qeyd</label>
-                                <textarea
-                                    id="completion-note"
-                                    className="input"
-                                    rows={3}
-                                    maxLength={2000}
-                                    placeholder="Tapşırığın tamamlanması barədə qeyd..."
-                                    value={completionNote}
-                                    onChange={e => setCompletionNote(e.target.value)}
-                                />
-                            </div>
                             <button className="btn btn-small" type="submit" disabled={savingEvidence}>
-                                {savingEvidence ? 'Saxlanılır...' : 'Link və qeydi saxla'}
+                                {savingEvidence ? 'Saxlanılır...' : 'Linki saxla'}
                             </button>
                         </form>
-                    )}
+                    ) : completionLink && (
+                        <section className="completion-evidence">
+                            <h3><i className="fa-solid fa-circle-check"></i> Tamamlanma linki</h3>
+                            {completionLink && <a href={completionLink} target="_blank" rel="noreferrer">Tamamlanma linkini aç</a>}
+                        </section>
+                    ))}
 
                     <div className="comments">
                         <h3 className="comments-title"><i className="fa-regular fa-comments"></i> Şərhlər ({comments.length})</h3>
@@ -326,7 +473,15 @@ export default function TaskModal({ taskId, columns, members, user, permissions,
                                             <strong>{c.user_name || 'Silinmiş istifadəçi'}</strong>
                                             <span>{formatDateTime(c.created_at)}</span>
                                             {c.user_id === user.id && permissions.delete_own_comment && (
-                                                <button className="comment-delete" onClick={() => deleteComment(c.id)} type="button">Sil</button>
+                                                <button
+                                                    className="comment-delete"
+                                                    onClick={() => deleteComment(c.id)}
+                                                    type="button"
+                                                    title="Şərhi sil"
+                                                    aria-label="Şərhi sil"
+                                                >
+                                                    <i className="fa-regular fa-trash-can" aria-hidden="true"></i>
+                                                </button>
                                             )}
                                         </div>
                                         <p className="comment-text">{c.text}</p>

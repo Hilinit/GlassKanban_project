@@ -5,10 +5,11 @@ import { useUI } from '@/components/UIProvider'
 import Avatar from '@/components/Avatar'
 import MemberEditModal from '@/components/MemberEditModal'
 import MemberProfileModal from '@/components/MemberProfileModal'
+import JobTitlePicker from '@/components/JobTitlePicker'
+import RolePicker from '@/components/RolePicker'
 import { timeAgo } from '@/lib/format'
 import { JOB_TITLES, ROLE_LABELS, STATUS_LABELS } from '@/lib/permissions'
-
-const CUSTOM = '__custom__'
+import { formatJobTitles } from '@/lib/jobTitles'
 
 // Team Management: üzvlər, statuslar (Active / Pending / Rejected / Removed), dəvət, rol və icazələr
 export default function TeamManagement({ workspaceId }) {
@@ -21,10 +22,10 @@ export default function TeamManagement({ workspaceId }) {
     // dəvət formu
     const [email, setEmail] = useState('')
     const [inviteRole, setInviteRole] = useState('member')
-    const [titleChoice, setTitleChoice] = useState('')
-    const [customTitle, setCustomTitle] = useState('')
+    const [inviteJobTitles, setInviteJobTitles] = useState([])
     const [inviteError, setInviteError] = useState('')
     const [sending, setSending] = useState(false)
+    const [transferringUserId, setTransferringUserId] = useState(null)
 
     const load = useCallback(async () => {
         try {
@@ -55,13 +56,12 @@ export default function TeamManagement({ workspaceId }) {
         setInviteError('')
         setSending(true)
         try {
-            const jobTitle = titleChoice === CUSTOM ? customTitle.trim() : titleChoice
             const res = await api(`/api/workspaces/${workspaceId}/members`, {
                 method: 'POST',
-                body: { email, role: inviteRole, job_title: jobTitle }
+                body: { email, role: inviteRole, job_titles: inviteJobTitles }
             })
             toast(`${res.member.name} adlı istifadəçiyə dəvət göndərildi`, 'success')
-            setEmail(''); setTitleChoice(''); setCustomTitle(''); setInviteRole('member')
+            setEmail(''); setInviteJobTitles([]); setInviteRole('member')
             load()
         } catch (err) {
             setInviteError(err.message)
@@ -98,6 +98,29 @@ export default function TeamManagement({ workspaceId }) {
         }
     }
 
+    async function transferOwnership(member) {
+        const ok = await confirm({
+            title: 'Workspace sahibliyini ötür',
+            message: `${member.name} workspace-in yeni sahibi olacaq, sənin rolun isə Admin olacaq.`,
+            confirmText: 'Sahibliyi ötür'
+        })
+        if (!ok) return
+
+        setTransferringUserId(member.user_id)
+        try {
+            await api(`/api/workspaces/${workspaceId}/transfer-ownership`, {
+                method: 'POST',
+                body: { user_id: member.user_id }
+            })
+            toast(`${member.name} workspace-in yeni sahibi oldu`, 'success')
+            await load()
+        } catch (err) {
+            toast(err.message, 'error')
+        } finally {
+            setTransferringUserId(null)
+        }
+    }
+
     // başqa sətri redaktə etmək/çıxarmaq olarmı? (backend də eyni qaydanı yoxlayır)
     const canTouch = (m) => m.role !== 'owner' && (m.role !== 'admin' || me.role === 'owner')
     const canEdit = (m) => m.status !== 'rejected' && m.status !== 'removed' && (
@@ -126,7 +149,7 @@ export default function TeamManagement({ workspaceId }) {
                 </div>
             </div>
 
-            <p className="member-job"><i className="fa-solid fa-briefcase"></i> {m.job_title || 'Vəzifə təyin edilməyib'}</p>
+            <p className="member-job"><i className="fa-solid fa-briefcase"></i> {formatJobTitles(m.job_titles, m.job_title) || 'Vəzifə təyin edilməyib'}</p>
 
             {m.status === 'pending' && m.invited_at && (
                 <p className="hint">Dəvət göndərilib: {timeAgo(m.invited_at)}{m.invited_by_name ? ` (${m.invited_by_name})` : ''}. İstifadəçi qəbul edənə qədər workspace-in heç bir məlumatına giriş yoxdur.</p>
@@ -142,6 +165,17 @@ export default function TeamManagement({ workspaceId }) {
                 {m.status !== 'rejected' && m.status !== 'removed' && canEdit(m) && (
                     <button className="btn-cancel btn-small" onClick={() => setEditing(m)} type="button">
                         <i className="fa-solid fa-pen"></i> Redaktə
+                    </button>
+                )}
+                {m.status === 'active' && me.role === 'owner' && m.user_id !== me.user_id && (
+                    <button
+                        className="btn-cancel btn-small"
+                        type="button"
+                        disabled={transferringUserId !== null}
+                        onClick={() => transferOwnership(m)}
+                    >
+                        <i className="fa-solid fa-arrow-right-arrow-left"></i>
+                        {transferringUserId === m.user_id ? ' Ötürülür...' : ' Sahibliyi ötür'}
                     </button>
                 )}
                 {m.status === 'active' && m.user_id === me.user_id && m.role !== 'owner' && (
@@ -181,22 +215,17 @@ export default function TeamManagement({ workspaceId }) {
                         </div>
                         <div className="field">
                             <label htmlFor="invite-role">Rol</label>
-                            <select id="invite-role" className="input" value={inviteRole} onChange={e => setInviteRole(e.target.value)}>
-                                {me.role === 'owner' && <option value="admin">Admin</option>}
-                                <option value="member">Member</option>
-                                <option value="viewer">Viewer</option>
-                            </select>
+                            <RolePicker
+                                id="invite-role"
+                                value={inviteRole}
+                                options={me.role === 'owner' ? ['admin', 'member', 'viewer'] : ['member', 'viewer']}
+                                onChange={setInviteRole}
+                                disabled={sending}
+                            />
                         </div>
                         {canEditTitles && <div className="field">
-                            <label htmlFor="invite-title">Vəzifə (istəyə görə)</label>
-                            <select id="invite-title" className="input" value={titleChoice} onChange={e => setTitleChoice(e.target.value)}>
-                                <option value="">Sonra təyin edəcəm</option>
-                                {knownTitles.map(t => <option key={t} value={t}>{t}</option>)}
-                                <option value={CUSTOM}>Fərdi vəzifə...</option>
-                            </select>
-                            {titleChoice === CUSTOM && (
-                                <input className="input spaced" value={customTitle} maxLength={80} onChange={e => setCustomTitle(e.target.value)} placeholder="Vəzifənin adı" aria-label="Fərdi vəzifə" />
-                            )}
+                            <label htmlFor="invite-title">Vəzifələr (istəyə görə)</label>
+                            <JobTitlePicker id="invite-title" options={knownTitles} value={inviteJobTitles} onChange={setInviteJobTitles} disabled={sending} />
                         </div>}
                     </div>
                     {inviteError && <div className="error-box">{inviteError}</div>}

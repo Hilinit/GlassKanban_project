@@ -5,7 +5,7 @@ import TaskCard from '@/components/TaskCard'
 
 // Bir sütun: başlıq (adı dəyişmək, silmək), kartlar və "kart əlavə et".
 // Bütün server əməliyyatları `actions` vasitəsilə board səhifəsində edilir.
-export default function Column({ column, index, tasks, filtersActive, isDone, actions, permissions, onOpenTask }) {
+export default function Column({ column, index, tasks, filtersActive, status, actions, permissions, onOpenTask }) {
     const [editingTitle, setEditingTitle] = useState(false)
     const [title, setTitle] = useState(column.title)
     const [adding, setAdding] = useState(false)
@@ -33,7 +33,7 @@ export default function Column({ column, index, tasks, filtersActive, isDone, ac
         <Draggable draggableId={`col-${column.id}`} index={index} isDragDisabled={!permissions.move_column}>
             {(provided, snapshot) => (
                 <section
-                    className={snapshot.isDragging ? 'column dragging' : 'column'}
+                    className={`column column-status-${status}${snapshot.isDragging ? ' dragging' : ''}`}
                     ref={provided.innerRef}
                     {...provided.draggableProps}
                 >
@@ -56,6 +56,17 @@ export default function Column({ column, index, tasks, filtersActive, isDone, ac
                                 onClick={permissions.edit_column ? () => { setTitle(column.title); setEditingTitle(true) } : undefined}
                                 title={permissions.edit_column ? 'Adı dəyişmək üçün klik et' : undefined}
                             >
+                                <span className={`column-status-icon column-status-icon-${status}`} aria-hidden="true">
+                                    <i className={
+                                        status === 'done' ? 'fa-solid fa-circle-check'
+                                            : status === 'inProgress' ? 'fa-solid fa-circle-notch'
+                                                : status === 'review' ? 'fa-solid fa-magnifying-glass'
+                                                    : status === 'cancelled' ? 'fa-solid fa-ban'
+                                                        : status === 'blocked' ? 'fa-solid fa-triangle-exclamation'
+                                                            : status === 'pending' ? 'fa-regular fa-clock'
+                                                                : 'fa-regular fa-circle'
+                                    }></i>
+                                </span>
                                 <h2>{column.title}</h2>
                             </div>
                         )}
@@ -88,7 +99,7 @@ export default function Column({ column, index, tasks, filtersActive, isDone, ac
                                         task={task}
                                         index={i}
                                         dragDisabled={filtersActive || !permissions.move_task}
-                                        isDone={isDone}
+                                        status={status}
                                         onOpen={onOpenTask}
                                         onDelete={actions.deleteTask}
                                         canDelete={permissions.delete_task}

@@ -43,6 +43,7 @@ export async function api(path, { method = 'GET', body } = {}) {
         }
         const error = new Error(data.error || 'Xəta baş verdi')
         error.status = response.status
+        error.data = data
         throw error
     }
     return data

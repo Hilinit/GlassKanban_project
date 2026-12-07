@@ -4,9 +4,9 @@ import { api } from '@/lib/api'
 import Modal from '@/components/Modal'
 import { useUI } from '@/components/UIProvider'
 import Avatar from '@/components/Avatar'
+import JobTitlePicker from '@/components/JobTitlePicker'
+import RolePicker from '@/components/RolePicker'
 import { JOB_TITLES, PERMISSION_LIST, ROLE_DEFAULTS, ROLE_HINTS, ROLE_LABELS } from '@/lib/permissions'
-
-const CUSTOM = '__custom__'
 
 // Üzvü redaktə et: vəzifə, rol və fərdi icazələr (toggle)
 // me = mənim rolum/icazələrim (backend /team cavabından), member = redaktə olunan üzv
@@ -21,15 +21,16 @@ export default function MemberEditModal({ workspaceId, member, me, jobTitles, on
 
     // vəzifə: hazır siyahı + digər üzvlərin fərdi vəzifələri + "fərdi" seçimi
     const knownTitles = [...new Set([...JOB_TITLES, ...jobTitles])]
-    const startsCustom = member.job_title && !knownTitles.includes(member.job_title)
-    const [titleChoice, setTitleChoice] = useState(startsCustom ? CUSTOM : member.job_title || '')
-    const [customTitle, setCustomTitle] = useState(startsCustom ? member.job_title : '')
+    const [selectedJobTitles, setSelectedJobTitles] = useState(
+        member.job_titles || (member.job_title ? [member.job_title] : [])
+    )
     const [role, setRole] = useState(member.role)
     const [perms, setPerms] = useState(member.permissions ? { ...member.permissions } : {})
     const [error, setError] = useState('')
     const [saving, setSaving] = useState(false)
 
-    const jobTitle = titleChoice === CUSTOM ? customTitle.trim() : titleChoice
+    const originalJobTitles = member.job_titles || (member.job_title ? [member.job_title] : [])
+    const jobTitlesChanged = JSON.stringify([...selectedJobTitles].sort()) !== JSON.stringify([...originalJobTitles].sort())
     const roleChanged = role !== member.role
 
     async function save(e) {
@@ -43,8 +44,11 @@ export default function MemberEditModal({ workspaceId, member, me, jobTitles, on
                     body: { ...(roleChanged ? { role } : {}), permissions: perms }
                 })
             }
-            if (canTitle && jobTitle !== member.job_title) {
-                await api(`/api/workspaces/${workspaceId}/members/${member.user_id}`, { method: 'PATCH', body: { job_title: jobTitle } })
+            if (canTitle && jobTitlesChanged) {
+                await api(`/api/workspaces/${workspaceId}/members/${member.user_id}`, {
+                    method: 'PATCH',
+                    body: { job_titles: selectedJobTitles }
+                })
             }
             toast('Üzv məlumatları yadda saxlanıldı', 'success')
             onSaved()
@@ -69,17 +73,14 @@ export default function MemberEditModal({ workspaceId, member, me, jobTitles, on
 
                 {canTitle && (
                     <div className="field">
-                        <label>Vəzifə</label>
-                        <select className="input" value={titleChoice} onChange={e => setTitleChoice(e.target.value)} aria-label="Vəzifə">
-                            <option value="">Təyin edilməyib</option>
-                            {knownTitles.map(t => <option key={t} value={t}>{t}</option>)}
-                            <option value={CUSTOM}>Fərdi vəzifə yarat...</option>
-                        </select>
-                        {titleChoice === CUSTOM && (
-                            <input className="input spaced" value={customTitle} maxLength={80} autoFocus
-                                onChange={e => setCustomTitle(e.target.value)} placeholder="Məs: Data Scientist" aria-label="Fərdi vəzifə" />
-                        )}
-                        <p className="hint">Vəzifə sadəcə başlıqdır, icazələrə təsir etmir.</p>
+                        <label>Vəzifələr</label>
+                        <JobTitlePicker
+                            options={knownTitles}
+                            value={selectedJobTitles}
+                            onChange={setSelectedJobTitles}
+                            disabled={saving}
+                        />
+                        <p className="hint">Vəzifələr sadəcə başlıqlardır, icazələrə təsir etmir.</p>
                     </div>
                 )}
 
@@ -87,20 +88,15 @@ export default function MemberEditModal({ workspaceId, member, me, jobTitles, on
                     <>
                         <div className="field">
                             <label>Rol</label>
-                            <select
-                                className="input"
+                            <RolePicker
                                 value={role}
-                                onChange={e => {
-                                    const nextRole = e.target.value
+                                options={['admin', 'member', 'viewer']
+                                    .filter(r => r !== 'admin' || me.role === 'owner' || member.role === 'admin')}
+                                onChange={nextRole => {
                                     setRole(nextRole)
                                     setPerms({ ...ROLE_DEFAULTS[nextRole] })
                                 }}
-                                aria-label="Rol"
-                            >
-                                {['admin', 'member', 'viewer']
-                                    .filter(r => r !== 'admin' || me.role === 'owner' || member.role === 'admin')
-                                    .map(r => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
-                            </select>
+                            />
                             <p className="hint">{ROLE_HINTS[role]}. Rol dəyişəndə həmin rolun defolt icazələri seçilir.</p>
                         </div>
 

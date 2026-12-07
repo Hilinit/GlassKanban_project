@@ -5,6 +5,7 @@ import { api } from '@/lib/api'
 import { boardAccent } from '@/lib/colors'
 import { useUI } from '@/components/UIProvider'
 import { ROLE_LABELS } from '@/lib/permissions'
+import WorkspaceIcon from '@/components/WorkspaceIcon'
 
 // Bir workspace: başlıq, üzvlər düyməsi və board kartları
 export default function WorkspaceSection({ workspace, user, onChange, showWorkspaceHeader = true }) {
@@ -12,13 +13,14 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
     const [collapsed, setCollapsed] = useState(false)
     const [adding, setAdding] = useState(false)
     const [title, setTitle] = useState('')
+    const [durationDays, setDurationDays] = useState('7')
     const [creatingBoard, setCreatingBoard] = useState(false)
     const creatingBoardRef = useRef(false)
     const [boardMenuId, setBoardMenuId] = useState(null)
-    const [renamingBoardId, setRenamingBoardId] = useState(null)
-    const [renameTitle, setRenameTitle] = useState('')
-    const [savingRename, setSavingRename] = useState(false)
-    const [boardTitleOverrides, setBoardTitleOverrides] = useState({})
+    const [editingBoardId, setEditingBoardId] = useState(null)
+    const [boardEditTitle, setBoardEditTitle] = useState('')
+    const [boardEditDueDate, setBoardEditDueDate] = useState('')
+    const [savingBoardEdit, setSavingBoardEdit] = useState(false)
     const [deletedBoardIds, setDeletedBoardIds] = useState([])
 
     const isOwner = workspace.role === 'owner'
@@ -32,9 +34,13 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
         creatingBoardRef.current = true
         setCreatingBoard(true)
         try {
-            await api(`/api/workspaces/${workspace.id}/boards`, { method: 'POST', body: { title: boardTitle } })
+            await api(`/api/workspaces/${workspace.id}/boards`, {
+                method: 'POST',
+                body: { title: boardTitle, duration_days: Number(durationDays) }
+            })
             toast('Board yaradıldı', 'success')
             setTitle('')
+            setDurationDays('7')
             setAdding(false)
             onChange()
         } catch (err) {
@@ -61,35 +67,39 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
         }
     }
 
-    function startRename(board) {
+    function startBoardEdit(board) {
         setBoardMenuId(null)
-        setRenamingBoardId(board.id)
-        setRenameTitle(boardTitleOverrides[board.id] || board.title)
+        setEditingBoardId(board.id)
+        setBoardEditTitle(board.title)
+        setBoardEditDueDate(board.due_date || '')
     }
 
-    async function renameBoard(e, board) {
+    async function saveBoardEdit(e, board) {
         e.preventDefault()
-        const nextTitle = renameTitle.trim()
+        const nextTitle = boardEditTitle.trim()
         if (!nextTitle) {
             toast('Board adı boş ola bilməz', 'error')
             return
         }
-        if (nextTitle === (boardTitleOverrides[board.id] || board.title)) {
-            setRenamingBoardId(null)
+        const nextDueDate = boardEditDueDate || null
+        if (nextTitle === board.title && nextDueDate === (board.due_date || null)) {
+            setEditingBoardId(null)
             return
         }
 
-        setSavingRename(true)
+        setSavingBoardEdit(true)
         try {
-            await api(`/api/boards/${board.id}`, { method: 'PATCH', body: { title: nextTitle } })
-            setBoardTitleOverrides(current => ({ ...current, [board.id]: nextTitle }))
-            setRenamingBoardId(null)
-            toast('Board adı dəyişdirildi', 'success')
-            onChange()
+            await api(`/api/boards/${board.id}`, {
+                method: 'PATCH',
+                body: { title: nextTitle, due_date: nextDueDate }
+            })
+            await onChange()
+            setEditingBoardId(null)
+            toast('Board məlumatları yeniləndi', 'success')
         } catch (err) {
             toast(err.message, 'error')
         } finally {
-            setSavingRename(false)
+            setSavingBoardEdit(false)
         }
     }
 
@@ -97,7 +107,7 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
         setBoardMenuId(null)
         const ok = await confirm({
             title: 'Board-ı sil',
-            message: `"${boardTitleOverrides[board.id] || board.title}" board-ı və içindəki bütün sütun, tapşırıq və şərhlər həmişəlik silinəcək.`,
+            message: `"${board.title}" board-ı və içindəki bütün sütun, tapşırıq və şərhlər həmişəlik silinəcək.`,
             confirmText: 'Sil'
         })
         if (!ok) return
@@ -117,7 +127,7 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
             {showWorkspaceHeader && (
                 <div className="workspace-head">
                     <button className="workspace-title" onClick={() => setCollapsed(!collapsed)} type="button" title={collapsed ? 'Aç' : 'Bağla'}>
-                        <div className="workspace-icon">{workspace.name[0].toUpperCase()}</div>
+                        <WorkspaceIcon workspace={workspace} />
                         <h2>{workspace.name}</h2>
                         <span className="role-tag">{ROLE_LABELS[workspace.role] || 'Üzv'}</span>
                         <i className={collapsed ? 'fa-solid fa-chevron-down chevron' : 'fa-solid fa-chevron-up chevron'}></i>
@@ -146,7 +156,7 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
                 <div className="board-grid">
                     {workspace.boards.filter(board => !deletedBoardIds.includes(board.id)).map(board => {
                         const accent = boardAccent(board.id)
-                        const boardTitle = boardTitleOverrides[board.id] || board.title
+                        const boardTitle = board.title
                         return (
                             <article
                                 key={board.id}
@@ -160,7 +170,7 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
                                 <div className="board-tile-strip"></div>
                                 <div className="board-tile-head">
                                     <span className="board-tile-icon"><i className="fa-solid fa-table-columns"></i></span>
-                                    {isOwner && (
+                                    {isOwner && editingBoardId !== board.id && (
                                         <div className="board-menu-wrap">
                                             <button
                                                 className="board-menu-trigger"
@@ -174,11 +184,8 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
                                             </button>
                                             {boardMenuId === board.id && (
                                                 <div className="board-menu" role="menu">
-                                                    <Link className="board-menu-item" href={`/board/${board.id}`} role="menuitem" onClick={() => setBoardMenuId(null)}>
+                                                    <button className="board-menu-item" type="button" role="menuitem" onClick={() => startBoardEdit(board)}>
                                                         <i className="fa-solid fa-pen-to-square"></i> Düzəliş et
-                                                    </Link>
-                                                    <button className="board-menu-item" type="button" role="menuitem" onClick={() => startRename(board)}>
-                                                        <i className="fa-solid fa-i-cursor"></i> Adını dəyiş
                                                     </button>
                                                     <button className="board-menu-item danger" type="button" role="menuitem" onClick={() => deleteBoard(board)}>
                                                         <i className="fa-regular fa-trash-can"></i> Sil
@@ -189,24 +196,37 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
                                     )}
                                 </div>
 
-                                {renamingBoardId === board.id ? (
-                                    <form className="board-rename-form" onSubmit={e => renameBoard(e, board)}>
+                                {editingBoardId === board.id ? (
+                                    <form className="board-edit-form" onSubmit={e => saveBoardEdit(e, board)}>
+                                        <label className="board-edit-field">
+                                            <span>Board adı</span>
                                         <input
                                             className="input"
                                             autoFocus
                                             maxLength={100}
-                                            value={renameTitle}
-                                            aria-label="Board adı"
-                                            onChange={e => setRenameTitle(e.target.value)}
+                                            required
+                                            value={boardEditTitle}
+                                            onChange={e => setBoardEditTitle(e.target.value)}
                                             onKeyDown={e => {
-                                                if (e.key === 'Escape') setRenamingBoardId(null)
+                                                if (e.key === 'Escape' && !savingBoardEdit) setEditingBoardId(null)
                                             }}
                                         />
-                                        <div className="board-rename-actions">
-                                            <button className="btn btn-small" type="submit" disabled={savingRename}>
-                                                {savingRename ? 'Saxlanılır...' : 'Saxla'}
+                                        </label>
+                                        <label className="board-edit-field">
+                                            <span>Son tarix</span>
+                                            <input
+                                                className="input"
+                                                type="date"
+                                                value={boardEditDueDate}
+                                                onChange={e => setBoardEditDueDate(e.target.value)}
+                                                disabled={savingBoardEdit}
+                                            />
+                                        </label>
+                                        <div className="board-edit-actions">
+                                            <button className="btn btn-small" type="submit" disabled={savingBoardEdit}>
+                                                {savingBoardEdit ? 'Saxlanılır...' : 'Saxla'}
                                             </button>
-                                            <button className="btn-cancel btn-small" type="button" disabled={savingRename} onClick={() => setRenamingBoardId(null)}>
+                                            <button className="btn-cancel btn-small" type="button" disabled={savingBoardEdit} onClick={() => setEditingBoardId(null)}>
                                                 Ləğv et
                                             </button>
                                         </div>
@@ -218,7 +238,7 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
                                     </Link>
                                 )}
 
-                                <div className="board-tile-footer">
+                                {editingBoardId !== board.id && <div className="board-tile-footer">
                                     {board.member_count > 0 && (
                                         <span className="board-member-count">
                                             <i className="fa-solid fa-users"></i> {board.member_count} üzv
@@ -227,7 +247,7 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
                                     <Link className="board-tile-open" href={`/board/${board.id}`}>
                                         Aç <i className="fa-solid fa-arrow-right"></i>
                                     </Link>
-                                </div>
+                                </div>}
                             </article>
                         )
                     })}
@@ -238,13 +258,29 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
                                 className="input"
                                 autoFocus
                                 placeholder="Board adı"
+                                maxLength={100}
+                                required
                                 value={title}
                                 onChange={e => setTitle(e.target.value)}
                                 disabled={creatingBoard}
                             />
+                            <label className="board-duration-field">
+                                <span>Müddət (gün)</span>
+                                <input
+                                    className="input"
+                                    type="number"
+                                    min="1"
+                                    max="3650"
+                                    step="1"
+                                    required
+                                    value={durationDays}
+                                    onChange={e => setDurationDays(e.target.value)}
+                                    disabled={creatingBoard}
+                                />
+                            </label>
                             <div className="inline-actions">
                                 <button className="btn" type="submit" disabled={creatingBoard}>{creatingBoard ? 'Yaradılır...' : 'Yarat'}</button>
-                                <button className="btn-cancel" type="button" disabled={creatingBoard} onClick={() => { setAdding(false); setTitle('') }}>Ləğv et</button>
+                                <button className="btn-cancel" type="button" disabled={creatingBoard} onClick={() => { setAdding(false); setTitle(''); setDurationDays('7') }}>Ləğv et</button>
                             </div>
                         </form>
                     ) : (

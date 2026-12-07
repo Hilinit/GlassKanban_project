@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS workspaces (
     id         SERIAL PRIMARY KEY,
     name       VARCHAR(100) NOT NULL,
     owner_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    icon       VARCHAR(40) NOT NULL DEFAULT 'layer-group',
+    icon_image TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -28,6 +30,7 @@ CREATE TABLE IF NOT EXISTS boards (
     id           SERIAL PRIMARY KEY,
     workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
     title        VARCHAR(100) NOT NULL,
+    due_date     DATE,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -51,6 +54,23 @@ CREATE TABLE IF NOT EXISTS tasks (
     created_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
     position    INTEGER NOT NULL DEFAULT 0,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS task_deadline_reminders (
+    task_id     INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    due_date    DATE NOT NULL,
+    days_before SMALLINT NOT NULL CHECK (days_before IN (1, 3)),
+    sent_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (task_id, user_id, due_date, days_before)
+);
+
+CREATE TABLE IF NOT EXISTS task_progress_messages (
+    id         SERIAL PRIMARY KEY,
+    task_id    INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    message    TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS comments (
@@ -83,6 +103,7 @@ CREATE INDEX IF NOT EXISTS idx_boards_workspace  ON boards(workspace_id);
 CREATE INDEX IF NOT EXISTS idx_columns_board     ON columns(board_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_column      ON tasks(column_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_assignee    ON tasks(assignee_id);
+CREATE INDEX IF NOT EXISTS idx_task_progress_messages_task ON task_progress_messages(task_id, created_at, id);
 CREATE INDEX IF NOT EXISTS idx_comments_task     ON comments(task_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_notifications_board ON notifications(board_id);
@@ -99,3 +120,5 @@ ALTER TABLE columns           ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tasks             ENABLE ROW LEVEL SECURITY;
 ALTER TABLE comments          ENABLE ROW LEVEL SECURITY;
 ALTER TABLE board_members     ENABLE ROW LEVEL SECURITY;
+ALTER TABLE task_deadline_reminders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE task_progress_messages ENABLE ROW LEVEL SECURITY;

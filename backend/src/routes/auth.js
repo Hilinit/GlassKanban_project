@@ -54,16 +54,6 @@ router.post('/register', async (req, res) => {
     )
     const user = rows[0]
 
-    // Yeni istifadəçiyə avtomatik ilk workspace verilir ki, boş ekranla qarşılaşmasın
-    const ws = await query(
-        'INSERT INTO workspaces (name, owner_id) VALUES ($1, $2) RETURNING id',
-        [name + ' workspace', user.id]
-    )
-    await query(
-        "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'owner')",
-        [ws[0].id, user.id]
-    )
-
     res.status(201).json({ token: makeToken(user.id), user: publicUser(user) })
 })
 

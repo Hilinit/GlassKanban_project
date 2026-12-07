@@ -45,6 +45,7 @@ export default function NotificationList({ notifications, onChanged }) {
                                     : n.type === 'invitation_accepted' ? 'fa-solid fa-user-check'
                                         : n.type === 'invitation_rejected' ? 'fa-solid fa-user-xmark'
                                             : n.type === 'board_added' ? 'fa-solid fa-table-columns'
+                                                : n.type === 'task_deadline_approaching' ? 'fa-solid fa-hourglass-half'
                                                 : 'fa-solid fa-list-check'
                             }></i>
                         </div>
@@ -55,6 +56,7 @@ export default function NotificationList({ notifications, onChanged }) {
                                 {n.type === 'invitation_rejected' && <>{actor} {workspace} workspace-inə qoşulma sorğusunu <b>rədd etdi</b>.</>}
                                 {n.type === 'board_added' && <>{actor} səni <b>{n.board_name || 'board'}</b> lövhəsinə əlavə etdi.</>}
                                 {n.type === 'task_assigned' && <>{actor} səni <b>{n.task_title || 'tapşırıq'}</b> tapşırığına təyin etdi.</>}
+                                {n.type === 'task_deadline_approaching' && <><b>{n.task_title || 'Tapşırıq'}</b> üçün son tarix yaxınlaşır{n.task_due_date ? ` (${n.task_due_date})` : ''}.</>}
                             </p>
                             <div className="notification-meta">
                                 <span className="notification-time">{timeAgo(n.created_at)}</span>
