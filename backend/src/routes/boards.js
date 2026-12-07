@@ -160,7 +160,9 @@ router.patch('/:id', async (req, res) => {
     let dueDate = board.due_date
     if (has('due_date')) {
         dueDate = body.due_date
-        if (typeof dueDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+        if (dueDate === null || dueDate === '') {
+            dueDate = null
+        } else if (typeof dueDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
             return res.status(400).json({ error: 'Deadline düzgün tarix formatında olmalıdır' })
         } else {
             const parsedDate = new Date(`${dueDate}T00:00:00.000Z`)

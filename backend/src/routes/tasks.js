@@ -45,7 +45,13 @@ async function validateTaskInput(body, workspaceId, existing, boardId = existing
     let due_date = existing ? existing.due_date : null
     if (has('due_date')) {
         due_date = body.due_date || null
-        if (due_date && !/^\d{4}-\d{2}-\d{2}$/.test(due_date)) return { error: 'Tarix formatı yanlışdır' }
+        if (due_date) {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(due_date)) return { error: 'Tarix formatı yanlışdır' }
+            const parsedDueDate = new Date(`${due_date}T00:00:00.000Z`)
+            if (Number.isNaN(parsedDueDate.getTime()) || parsedDueDate.toISOString().slice(0, 10) !== due_date) {
+                return { error: 'Düzgün son tarix daxil edin' }
+            }
+        }
     }
     if (due_date && boardId) {
         const boardRows = await query(
