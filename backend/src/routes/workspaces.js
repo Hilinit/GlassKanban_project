@@ -160,11 +160,11 @@ router.get('/:id/gantt', async (req, res) => {
                 (SELECT COUNT(*)
                  FROM tasks t
                  JOIN columns c ON c.id = t.column_id
-                 WHERE c.board_id = b.id)::int AS total_tasks,
+                 WHERE c.board_id = b.id AND t.deleted_at IS NULL)::int AS total_tasks,
                 (SELECT COUNT(*)
                  FROM tasks t
                  JOIN columns c ON c.id = t.column_id
-                 WHERE c.board_id = b.id
+                 WHERE c.board_id = b.id AND t.deleted_at IS NULL
                    AND LOWER(TRANSLATE(c.title, 'əıöüğçş', 'eiougcs'))
                        IN ('tamamlandi', 'completed', 'complete', 'done', 'finished'))::int AS completed_tasks
          FROM boards b

@@ -147,7 +147,7 @@ export default function BoardPage() {
         async deleteTask(task) {
             const ok = await confirm({
                 title: 'Tapşırığı sil',
-                message: `"${task.title}" tapşırığı və bütün şərhləri həmişəlik silinəcək.`,
+                message: `"${task.title}" tapşırığı silinəcək. Silindikdən sonra bildirişdən geri qaytara bilərsən.`,
                 confirmText: 'Sil'
             })
             if (!ok) return
@@ -157,7 +157,18 @@ export default function BoardPage() {
             }))
             try {
                 await run(() => api(`/api/tasks/${task.id}`, { method: 'DELETE' }))
-                toast('Tapşırıq silindi', 'success')
+                toast('Tapşırıq silindi', 'success', {
+                    label: 'Geri qaytar',
+                    onClick: async () => {
+                        try {
+                            await api(`/api/tasks/${task.id}/restore`, { method: 'POST' })
+                            await load()
+                            toast('Tapşırıq bərpa edildi', 'success')
+                        } catch (err) {
+                            toast(err.message, 'error')
+                        }
+                    }
+                })
             } catch (err) {
                 toast(err.message, 'error')
                 load()

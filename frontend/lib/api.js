@@ -17,6 +17,64 @@ export function clearSession() {
     localStorage.removeItem('gk-token')
 }
 
+function errorGuidance(status, path, serverMessage) {
+    if (status === 400) {
+        if (path.startsWith('/api/auth/register')) {
+            return 'Formadakı məlumatları, e-poçt formatını və şifrə tələblərini yoxlayıb yenidən göndər.'
+        }
+        return 'Daxil etdiyin məlumatları yoxla, göstərilən sahəni düzəlt və yenidən cəhd et.'
+    }
+    if (status === 401) {
+        if (path.startsWith('/api/auth/login')) {
+            return 'E-poçt ünvanını və şifrəni yoxla; şifrəni unutmusansa hesab sahibindən kömək al.'
+        }
+        return 'Sessiyan bitmiş ola bilər. Yenidən daxil ol və əməliyyatı təkrar et.'
+    }
+    if (status === 403) {
+        if (path.startsWith('/api/comments/')) {
+            return 'Şərhi yalnız onu yazan istifadəçi silə bilər.'
+        }
+        if (path.includes('/progress-messages/')) {
+            return 'İcra qeydini yalnız onu yazan şəxs və ya workspace sahibi silə bilər.'
+        }
+        return 'Workspace sahibindən rolunu və bu əməliyyat üçün icazəni yoxlamasını istə.'
+    }
+    if (status === 404) {
+        if (path.startsWith('/api/tasks/')) {
+            return 'Tapşırıq və ya onun məlumatı silinmiş ola bilər. Lövhəni yenilə və tapşırığı siyahıdan yenidən aç.'
+        }
+        if (path.startsWith('/api/boards/')) {
+            return 'Board silinmiş və ya girişin dəyişmiş ola bilər. Workspace səhifəsini yenilə.'
+        }
+        if (path.startsWith('/api/columns/')) {
+            return 'Sütun silinmiş və ya dəyişmiş ola bilər. Lövhəni yenilə və yenidən cəhd et.'
+        }
+        if (path.startsWith('/api/workspaces/')) {
+            return 'Workspace və ya onun məlumatı əlçatan deyil. Workspace siyahısını yenilə.'
+        }
+        return 'Məlumat silinmiş və ya girişin dəyişmiş ola bilər. Səhifəni yenilə və siyahıdan yenidən aç.'
+    }
+    if (status === 409) {
+        if (path.startsWith('/api/auth/register')) {
+            return 'Bu e-poçtla hesab mövcuddursa, daxil ol; əks halda başqa e-poçt ünvanı istifadə et.'
+        }
+        if (serverMessage && serverMessage.includes('dəvət artıq göndərilib')) {
+            return 'Üzvlər siyahısını yenilə; dəvət artıq göndərilibsə, göndərilən dəvəti qəbul etməsini gözlə.'
+        }
+        return 'Məlumat artıq mövcud və ya yenilənmiş ola bilər. Siyahını yenilə, sonra əməliyyatı təkrar et.'
+    }
+    if (status === 413) {
+        return 'Şəkli kiçilt və ya göndərilən məlumatı azalt, sonra yenidən cəhd et.'
+    }
+    if (status === 429) {
+        return 'Bir az gözlə və sorğunu yenidən göndər.'
+    }
+    if (status >= 500) {
+        return 'Serverdə müvəqqəti problem yarandı. Bir az sonra yenidən cəhd et; davam edərsə dəstəyə müraciət et.'
+    }
+    return ''
+}
+
 export async function api(path, { method = 'GET', body } = {}) {
     const headers = { 'Content-Type': 'application/json' }
     const token = getToken()
@@ -29,8 +87,8 @@ export async function api(path, { method = 'GET', body } = {}) {
             headers,
             body: body ? JSON.stringify(body) : undefined
         })
-    } catch (err) {
-        throw new Error('Serverlə əlaqə qurulmadı. Server oyanırsa bir az gözləyib yenidən cəhd et.')
+    } catch {
+        throw new Error('API serverə qoşulmaq mümkün olmadı. İnternet bağlantısını və serverin əlçatanlığını yoxla, sonra yenidən cəhd et.')
     }
 
     const data = await response.json().catch(() => ({}))
@@ -41,9 +99,15 @@ export async function api(path, { method = 'GET', body } = {}) {
             clearSession()
             window.location.href = '/login'
         }
-        const error = new Error(data.error || 'Xəta baş verdi')
+        const message = data && typeof data.error === 'string' ? data.error : 'Sorğunu yerinə yetirmək mümkün olmadı'
+        const guidance = (data && typeof data.guidance === 'string' && data.guidance) ||
+            errorGuidance(response.status, path, message)
+        const error = new Error(guidance && !message.includes(guidance)
+            ? `${message}${/[.!?]$/.test(message) ? ' ' : '. '}${guidance}`
+            : message)
         error.status = response.status
         error.data = data
+        error.guidance = guidance
         throw error
     }
     return data

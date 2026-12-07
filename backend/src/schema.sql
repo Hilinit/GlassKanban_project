@@ -53,7 +53,8 @@ CREATE TABLE IF NOT EXISTS tasks (
     assignee_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     created_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
     position    INTEGER NOT NULL DEFAULT 0,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at  TIMESTAMPTZ
 );
 
 CREATE TABLE IF NOT EXISTS task_deadline_reminders (

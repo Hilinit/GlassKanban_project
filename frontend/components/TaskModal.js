@@ -184,13 +184,24 @@ export default function TaskModal({ taskId, columns, members, user, permissions,
     async function handleDelete() {
         const ok = await confirm({
             title: 'Tapşırığı sil',
-            message: `"${task.title}" tapşırığı və bütün şərhləri həmişəlik silinəcək.`,
+            message: `"${task.title}" tapşırığı silinəcək. Bir neçə saniyə ərzində geri qaytara bilərsən.`,
             confirmText: 'Sil'
         })
         if (!ok) return
         try {
             await api(`/api/tasks/${taskId}`, { method: 'DELETE' })
-            toast('Tapşırıq silindi', 'success')
+            toast('Tapşırıq silindi', 'success', {
+                label: 'Geri qaytar',
+                onClick: async () => {
+                    try {
+                        await api(`/api/tasks/${taskId}/restore`, { method: 'POST' })
+                        await onChanged()
+                        toast('Tapşırıq bərpa edildi', 'success')
+                    } catch (err) {
+                        toast(err.message, 'error')
+                    }
+                }
+            })
             onChanged()
             onClose()
         } catch (err) {

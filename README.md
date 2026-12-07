@@ -16,7 +16,7 @@ with columns and tasks. Everything is stored in PostgreSQL.
 - Workspaces with project description, goal, category, and dates; team members (invite by e-mail, remove, leave)
 - Boards with default columns; rename and delete boards
 - Add, rename, delete and drag columns to reorder them
-- Create, edit, delete tasks; drag and drop between columns
+- Create, edit, delete and undo task deletions from the toast; drag and drop between columns
 - Task description, priority, due date, assignee, comments
 - Task assignees can post timestamped progress notes that remain visible in the task history
 - Board creation with a planned duration, board deadlines, and a workspace Gantt view with overall/per-board completion statistics

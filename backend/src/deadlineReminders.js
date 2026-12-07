@@ -12,7 +12,8 @@ async function sendDeadlineReminders() {
                  FROM tasks t
                  JOIN columns c ON c.id = t.column_id
                  CROSS JOIN (VALUES (3::smallint), (1::smallint)) AS offsets(days_before)
-                 WHERE t.assignee_id IS NOT NULL
+                 WHERE t.deleted_at IS NULL
+                   AND t.assignee_id IS NOT NULL
                    AND t.due_date = CURRENT_DATE + offsets.days_before
                    AND (
                        (SELECT COUNT(*) FROM columns WHERE board_id = c.board_id) <= 1

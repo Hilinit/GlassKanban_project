@@ -27,7 +27,7 @@ router.get('/:id', async (req, res) => {
                     (SELECT COUNT(*) FROM comments WHERE task_id = t.id)::int AS comment_count
              FROM tasks t
              LEFT JOIN users u ON u.id = t.assignee_id
-             WHERE t.column_id = ANY($1)
+             WHERE t.column_id = ANY($1) AND t.deleted_at IS NULL
              ORDER BY t.position, t.id`,
             [columnIds]
         )

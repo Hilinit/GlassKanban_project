@@ -694,6 +694,11 @@ textarea.input { resize: vertical; min-height: 60px; }
 .toast-error i { color: var(--danger); }
 .toast-info { border-left-color: var(--accent-light); }
 .toast-info i { color: var(--accent-light); }
+.toast-action {
+    margin-left: auto; padding: 4px 0 4px 8px; border: 0; background: none;
+    color: #c4b5fd; font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer;
+}
+.toast-action:hover { color: #fff; text-decoration: underline; }
 @keyframes slide-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
 
 /* ---------------------------------------------------------- Mobil */

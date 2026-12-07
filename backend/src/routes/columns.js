@@ -74,7 +74,7 @@ router.post('/:id/tasks', async (req, res) => {
     const rows = await query(
         `INSERT INTO tasks (column_id, title, description, priority, due_date, assignee_id, created_by, position)
          VALUES ($1, $2, $3, $4, $5, $6, $7,
-                 (SELECT COALESCE(MAX(position) + 1, 0) FROM tasks WHERE column_id = $1))
+                 (SELECT COALESCE(MAX(position) + 1, 0) FROM tasks WHERE column_id = $1 AND deleted_at IS NULL))
          RETURNING id`,
         [column.id, values.title, values.description, values.priority,
          values.due_date, values.assignee_id, req.user.id]

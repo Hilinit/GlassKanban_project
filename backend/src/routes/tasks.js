@@ -250,7 +250,7 @@ router.patch('/:id/move', async (req, res) => {
 
         // Hədəf sütundakı tapşırıqların sırası
         const target = await client.query(
-            'SELECT id FROM tasks WHERE column_id = $1 ORDER BY position, id',
+            'SELECT id FROM tasks WHERE column_id = $1 AND deleted_at IS NULL ORDER BY position, id',
             [targetColumn.id]
         )
         const newOrder = insertAt(target.rows.map(r => r.id), found.id, req.body.position)
@@ -261,7 +261,7 @@ router.patch('/:id/move', async (req, res) => {
         // Başqa sütundan gəlibsə, köhnə sütunun boşluğunu bağla
         if (!sameColumn) {
             const source = await client.query(
-                'SELECT id FROM tasks WHERE column_id = $1 ORDER BY position, id',
+                'SELECT id FROM tasks WHERE column_id = $1 AND deleted_at IS NULL ORDER BY position, id',
                 [found.column_id]
             )
             await saveOrder(client, 'tasks', source.rows.map(r => r.id))
@@ -277,7 +277,25 @@ router.delete('/:id', async (req, res) => {
 
     if (found.my_role !== 'owner' || !found.perms.delete_task) return forbid(res)
 
-    await query('DELETE FROM tasks WHERE id = $1', [found.id])
+    await query('UPDATE tasks SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL', [found.id])
+    res.json({ ok: true })
+})
+
+// POST /api/tasks/:id/restore
+router.post('/:id/restore', async (req, res) => {
+    const found = await getTaskForUser(req.params.id, req.user.id, true)
+    if (!found || !found.deleted_at) return res.status(404).json({ error: 'Silinmiş tapşırıq tapılmadı' })
+    if (found.my_role !== 'owner' || !found.perms.delete_task) return forbid(res)
+
+    await query(
+        `UPDATE tasks
+         SET deleted_at = NULL,
+             position = (SELECT COALESCE(MAX(position) + 1, 0)
+                         FROM tasks
+                         WHERE column_id = $2 AND deleted_at IS NULL)
+         WHERE id = $1 AND deleted_at IS NOT NULL`,
+        [found.id, found.column_id]
+    )
     res.json({ ok: true })
 })
 
