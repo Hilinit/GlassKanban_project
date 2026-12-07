@@ -121,7 +121,7 @@ export default function HomePage() {
             setWorkspaceForm(EMPTY_WORKSPACE_FORM)
             setCreateModalOpen(false)
             await loadWorkspaces()
-            toast('Workspace yaradıldı', 'success')
+            toast('İş sahəsi yaradıldı', 'success')
         } catch (err) {
             toast(err.message, 'error')
         } finally {
@@ -136,23 +136,23 @@ export default function HomePage() {
             <Header user={user} />
 
             <div className="board-bar">
-                <h2>Workspace-lər</h2>
+                <h2>İş sahələri</h2>
                 <button className="btn" type="button" onClick={() => setCreateModalOpen(true)}>
-                    <i className="fa-solid fa-plus"></i> Workspace yarat
+                <i className="fa-solid fa-plus"></i> İş sahəsi yarat
                 </button>
             </div>
 
             {createModalOpen && (
                 <Modal
-                    title="Yeni workspace / layihə"
+                    title="Yeni iş sahəsi / layihə"
                     size="wide"
                     onClose={() => { if (!creating) setCreateModalOpen(false) }}
                 >
                     <form className="workspace-create-form" onSubmit={createWorkspace}>
-                        <p className="hint workspace-create-intro">Workspace yaradın və layihə haqqında əsas məlumatları daxil edin.</p>
+                        <p className="hint workspace-create-intro">İş sahəsi yaradın və layihə haqqında əsas məlumatları daxil edin.</p>
                         <div className="field-row">
                             <div className="field">
-                                <label htmlFor="workspace-name">Workspace adı</label>
+                                <label htmlFor="workspace-name">İş sahəsinin adı</label>
                                 <input
                                     id="workspace-name"
                                     className="input"
@@ -178,19 +178,19 @@ export default function HomePage() {
                         <div className="workspace-icon-field">
                             <div className="workspace-icon-field-head">
                                 <div>
-                                    <strong className="workspace-icon-field-title">Workspace ikonu</strong>
+                                    <strong className="workspace-icon-field-title">İş sahəsinin ikonu</strong>
                                     <p className="hint">Hazır ikon seç və ya öz şəklini yüklə.</p>
                                 </div>
                                 <WorkspaceIcon
                                     large
                                     workspace={{
-                                        name: workspaceForm.name || 'Workspace',
+                                        name: workspaceForm.name || 'İş sahəsi',
                                         icon: workspaceForm.icon,
                                         icon_image: workspaceForm.icon_image
                                     }}
                                 />
                             </div>
-                            <div className="workspace-icon-options" role="group" aria-label="Workspace ikonu seç">
+                            <div className="workspace-icon-options" role="group" aria-label="İş sahəsinin ikonunu seç">
                                 {WORKSPACE_ICON_OPTIONS.map(option => (
                                     <button
                                         key={option.value}
@@ -293,7 +293,7 @@ export default function HomePage() {
                                 Ləğv et
                             </button>
                             <button className="btn" type="submit" disabled={creating}>
-                                {creating ? 'Yaradılır...' : 'Workspace yarat'}
+                                {creating ? 'Yaradılır...' : 'İş sahəsi yarat'}
                             </button>
                         </div>
                     </form>
@@ -307,11 +307,11 @@ export default function HomePage() {
                 </div>
             )}
 
-            {workspaces === null && !loadError && <LoadingScreen text="Workspace-lər yüklənir..." />}
+            {workspaces === null && !loadError && <LoadingScreen text="İş sahələri yüklənir..." />}
             {workspaces && workspaces.length === 0 && (
                 <div className="glass-panel center-panel">
                     <i className="fa-solid fa-layer-group big-icon"></i>
-                    <p>Hələ workspace yoxdur. Başlamaq üçün birini yarat.</p>
+                    <p>Hələ iş sahəsi yoxdur. Başlamaq üçün birini yarat.</p>
                 </div>
             )}
             {workspaces && workspaces.map(workspace => (

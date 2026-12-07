@@ -25,7 +25,6 @@ export default function TeamManagement({ workspaceId }) {
     const [inviteJobTitles, setInviteJobTitles] = useState([])
     const [inviteError, setInviteError] = useState('')
     const [sending, setSending] = useState(false)
-    const [transferringUserId, setTransferringUserId] = useState(null)
 
     const load = useCallback(async () => {
         try {
@@ -74,20 +73,20 @@ export default function TeamManagement({ workspaceId }) {
         const isPending = member.status === 'pending'
         const isPast = member.status === 'rejected' || member.status === 'removed'
         const ok = await confirm({
-            title: isSelf ? 'Workspace-dən ayrıl' : isPending ? 'Dəvəti ləğv et' : isPast ? 'Siyahıdan təmizlə' : 'Üzvü çıxar',
+            title: isSelf ? 'İş sahəsindən ayrıl' : isPending ? 'Dəvəti ləğv et' : isPast ? 'Siyahıdan təmizlə' : 'Üzvü çıxar',
             message: isSelf
-                ? 'Bu workspace-dən ayrılmaq istəyirsən? Yenidən qoşulmaq üçün yeni dəvət lazım olacaq.'
+                ? 'Bu iş sahəsindən ayrılmaq istəyirsən? Yenidən qoşulmaq üçün yeni dəvət lazım olacaq.'
                 : isPending
                     ? `${member.name} adlı istifadəçiyə göndərilən dəvət ləğv olunsun?`
                     : isPast
                         ? `${member.name} siyahıdan təmizlənsin?`
-                        : `${member.name} workspace-dən çıxarılsın? Ona təyin olunmuş tapşırıqlar "təyin olunmayıb" olacaq. Şəxsi hesabı və digər workspace-lərdəki üzvlükləri təsirlənməyəcək.`,
+                        : `${member.name} iş sahəsindən çıxarılsın? Ona təyin olunmuş tapşırıqlar "təyin olunmayıb" olacaq. Şəxsi hesabı və digər iş sahələrindəki üzvlükləri təsirlənməyəcək.`,
             confirmText: isSelf ? 'Ayrıl' : isPending ? 'Ləğv et' : isPast ? 'Təmizlə' : 'Çıxar'
         })
         if (!ok) return
         try {
             await api(`/api/workspaces/${workspaceId}/members/${member.user_id}`, { method: 'DELETE' })
-            toast(isSelf ? 'Workspace-dən ayrıldın' : 'Əməliyyat tamamlandı', 'success')
+            toast(isSelf ? 'İş sahəsindən ayrıldın' : 'Əməliyyat tamamlandı', 'success')
             if (isSelf) {
                 window.location.href = '/'
                 return
@@ -98,34 +97,11 @@ export default function TeamManagement({ workspaceId }) {
         }
     }
 
-    async function transferOwnership(member) {
-        const ok = await confirm({
-            title: 'Workspace sahibliyini ötür',
-            message: `${member.name} workspace-in yeni sahibi olacaq, sənin rolun isə Admin olacaq.`,
-            confirmText: 'Sahibliyi ötür'
-        })
-        if (!ok) return
-
-        setTransferringUserId(member.user_id)
-        try {
-            await api(`/api/workspaces/${workspaceId}/transfer-ownership`, {
-                method: 'POST',
-                body: { user_id: member.user_id }
-            })
-            toast(`${member.name} workspace-in yeni sahibi oldu`, 'success')
-            await load()
-        } catch (err) {
-            toast(err.message, 'error')
-        } finally {
-            setTransferringUserId(null)
-        }
-    }
-
     // başqa sətri redaktə etmək/çıxarmaq olarmı? (backend də eyni qaydanı yoxlayır)
     const canTouch = (m) => m.role !== 'owner' && (m.role !== 'admin' || me.role === 'owner')
     const canEdit = (m) => m.status !== 'rejected' && m.status !== 'removed' && (
         m.role === 'owner'
-            ? canEditTitles
+            ? m.user_id === me.user_id || canEditTitles
             : m.user_id !== me.user_id && (canEditTitles || me.permissions.manage_permissions) && canTouch(m)
     )
 
@@ -152,7 +128,7 @@ export default function TeamManagement({ workspaceId }) {
             <p className="member-job"><i className="fa-solid fa-briefcase"></i> {formatJobTitles(m.job_titles, m.job_title) || 'Vəzifə təyin edilməyib'}</p>
 
             {m.status === 'pending' && m.invited_at && (
-                <p className="hint">Dəvət göndərilib: {timeAgo(m.invited_at)}{m.invited_by_name ? ` (${m.invited_by_name})` : ''}. İstifadəçi qəbul edənə qədər workspace-in heç bir məlumatına giriş yoxdur.</p>
+                <p className="hint">Dəvət göndərilib: {timeAgo(m.invited_at)}{m.invited_by_name ? ` (${m.invited_by_name})` : ''}. İstifadəçi qəbul edənə qədər iş sahəsinin heç bir məlumatına giriş yoxdur.</p>
             )}
             {(m.status === 'rejected' || m.status === 'removed') && m.responded_at && (
                 <p className="hint">{m.status === 'rejected' ? 'İmtina' : 'Çıxarılma'}: {timeAgo(m.responded_at)}</p>
@@ -165,17 +141,6 @@ export default function TeamManagement({ workspaceId }) {
                 {m.status !== 'rejected' && m.status !== 'removed' && canEdit(m) && (
                     <button className="btn-cancel btn-small" onClick={() => setEditing(m)} type="button">
                         <i className="fa-solid fa-pen"></i> Redaktə
-                    </button>
-                )}
-                {m.status === 'active' && me.role === 'owner' && m.user_id !== me.user_id && (
-                    <button
-                        className="btn-cancel btn-small"
-                        type="button"
-                        disabled={transferringUserId !== null}
-                        onClick={() => transferOwnership(m)}
-                    >
-                        <i className="fa-solid fa-arrow-right-arrow-left"></i>
-                        {transferringUserId === m.user_id ? ' Ötürülür...' : ' Sahibliyi ötür'}
                     </button>
                 )}
                 {m.status === 'active' && m.user_id === me.user_id && m.role !== 'owner' && (
@@ -260,6 +225,7 @@ export default function TeamManagement({ workspaceId }) {
                     workspaceId={workspaceId}
                     member={editing}
                     me={me}
+                    members={data.members}
                     jobTitles={data.job_titles}
                     onClose={() => setEditing(null)}
                     onSaved={load}

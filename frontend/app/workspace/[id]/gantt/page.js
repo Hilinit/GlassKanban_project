@@ -153,7 +153,7 @@ export default function WorkspaceGanttPage() {
                 body: { due_date: dueDate }
             })
             await loadGantt()
-            toast('Board deadline-i yadda saxlanıldı', 'success')
+            toast('Lövhənin son tarixi yadda saxlanıldı', 'success')
             window.dispatchEvent(new Event('gk-workspaces-changed'))
         } catch (err) {
             toast(err.message, 'error')
@@ -199,8 +199,8 @@ export default function WorkspaceGanttPage() {
                             </div>
                         </div>
                         <div className="board-progress-list">
-                            <h3>Board-lar üzrə</h3>
-                            {data.boards.length === 0 && <p className="hint">Göstəriləcək board yoxdur.</p>}
+                            <h3>Lövhələr üzrə</h3>
+                            {data.boards.length === 0 && <p className="hint">Göstəriləcək lövhə yoxdur.</p>}
                             {data.boards.map(board => {
                                 const percentage = board.total_tasks
                                     ? Math.round((board.completed_tasks / board.total_tasks) * 100)
@@ -230,7 +230,7 @@ export default function WorkspaceGanttPage() {
                         <div className="section-bar gantt-heading">
                             <div>
                                 <h3>{data.workspace.name} — Gantt diaqramı</h3>
-                                <p className="hint">Diaqram layihə tarixləri və board-ların yaradılma/bitmə tarixləri əsasında qurulur.</p>
+                                <p className="hint">Diaqram layihə tarixləri və lövhələrin yaradılma/bitmə tarixləri əsasında qurulur.</p>
                             </div>
                             <Link href={`/workspace/${id}/about`} className="btn-cancel btn-small">Layihə haqqında</Link>
                         </div>
@@ -270,7 +270,7 @@ export default function WorkspaceGanttPage() {
                                         <div key={board.id}>
                                             <GanttRow
                                                 label={board.title}
-                                                detail="Board"
+                                                detail="Lövhə"
                                                 startDate={board.created_date}
                                                 endDate={board.due_date}
                                                 timeline={timeline}

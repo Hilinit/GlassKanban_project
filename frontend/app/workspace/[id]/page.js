@@ -57,7 +57,7 @@ export default function WorkspacePage() {
             {notFound && (
                 <div className="glass-panel center-panel">
                     <i className="fa-regular fa-face-frown big-icon"></i>
-                    <p>Bu workspace tapılmadı və ya onun aktiv üzvü deyilsən.</p>
+                    <p>Bu iş sahəsi tapılmadı və ya onun aktiv üzvü deyilsən.</p>
                     <Link href="/" className="btn">Ana səhifəyə qayıt</Link>
                 </div>
             )}
@@ -67,7 +67,7 @@ export default function WorkspacePage() {
                     <button className="link-btn" onClick={loadWorkspace} type="button">Yenidən cəhd et</button>
                 </div>
             )}
-            {!workspace && !notFound && !error && <LoadingScreen text="Workspace yüklənir..." />}
+            {!workspace && !notFound && !error && <LoadingScreen text="İş sahəsi yüklənir..." />}
             {workspace && (
                 <WorkspaceSection
                     key={workspace.id}

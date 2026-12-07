@@ -38,7 +38,7 @@ export default function MemberProfileModal({ workspaceId, userId, onClose }) {
                     </div>
 
                     <div className="member-profile-block" data-testid="workspace-part">
-                        <h4>Bu workspace-də</h4>
+                        <h4>Bu iş sahəsində</h4>
                         <dl className="profile-list">
                             <dt>Rol</dt><dd>{ROLE_LABELS[data.membership.role]}</dd>
                             <dt>Vəzifələr</dt><dd>{formatJobTitles(data.membership.job_titles, data.membership.job_title) || <em className="muted">Təyin edilməyib</em>}</dd>
@@ -57,7 +57,7 @@ export default function MemberProfileModal({ workspaceId, userId, onClose }) {
                             </div>
                         )}
                     </div>
-                    <p className="hint">Rol, vəzifə və icazələr yalnız bu workspace üçün keçərlidir.</p>
+                    <p className="hint">Rol, vəzifə və icazələr yalnız bu iş sahəsi üçün keçərlidir.</p>
                 </div>
             )}
         </Modal>

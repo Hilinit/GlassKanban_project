@@ -12,7 +12,7 @@ import Avatar from '@/components/Avatar'
 import LoadingScreen from '@/components/LoadingScreen'
 import Modal from '@/components/Modal'
 
-// Şəxsi profil: ümumi məlumatlar (bütün workspace-lərdə eyni) və AYRICA mənim workspace rollarım
+// Şəxsi profil: ümumi məlumatlar (bütün iş sahələrində eyni) və AYRICA mənim iş sahəsi rollarım
 export default function ProfilePage() {
     const user = useRequireAuth()
     const { toast } = useUI()
@@ -137,7 +137,7 @@ export default function ProfilePage() {
                                     {avatar && <button className="btn-cancel btn-small" type="button" onClick={() => setAvatar(null)}>Sil</button>}
                                 </div>
                                 <input ref={fileRef} type="file" accept="image/*" hidden onChange={pickFile} />
-                                <p className="hint">Şəkil avtomatik kiçildilir. Bütün workspace-lərdə eyni görünür.</p>
+                                <p className="hint">Şəkil avtomatik kiçildilir. Bütün iş sahələrində eyni görünür.</p>
                             </>
                         )}
                     </div>
@@ -160,7 +160,7 @@ export default function ProfilePage() {
                                 </div>
                             )}
                         </div>
-                        <p className="hint" style={{ marginTop: 0, marginBottom: 14 }}>Bu məlumatlar bütün workspace-lərdə eynidir.</p>
+                        <p className="hint" style={{ marginTop: 0, marginBottom: 14 }}>Bu məlumatlar bütün iş sahələrində eynidir.</p>
 
                         {editing ? (
                             <form onSubmit={save}>
@@ -178,7 +178,7 @@ export default function ProfilePage() {
                                 <div className="field">
                                     <label htmlFor="email">E-poçt (dəyişdirilmir)</label>
                                     <input id="email" className="input" value={profile.email} disabled />
-                                    <p className="hint">Workspace rəhbərləri sənə dəvət göndərmək üçün bu e-poçtdan istifadə edir.</p>
+                                    <p className="hint">İş sahəsinin rəhbərləri sənə dəvət göndərmək üçün bu e-poçtdan istifadə edir.</p>
                                 </div>
 
                                 <div className="field">
@@ -213,14 +213,14 @@ export default function ProfilePage() {
             )}
 
             {profile && (
-                <section className="glass-panel profile-section" aria-label="Workspace rollarım">
-                    <h3><i className="fa-solid fa-layer-group"></i> Workspace-lərdəki rolların və vəzifələrin</h3>
+                <section className="glass-panel profile-section" aria-label="İş sahəsi rollarım">
+                    <h3><i className="fa-solid fa-layer-group"></i> İş sahələrindəki rolların və vəzifələrin</h3>
                     <p className="hint">
-                        Bu bölmə yalnız sənə görünür. Rol, vəzifə və icazələr hər workspace üçün ayrıca təyin olunur
-                        və başqa workspace-lərin üzvləri sənin digər workspace-lərdəki üzvlüyünü görmür.
+                        Bu bölmə yalnız sənə görünür. Rol, vəzifə və icazələr hər iş sahəsi üçün ayrıca təyin olunur
+                        və başqa iş sahələrinin üzvləri sənin digər iş sahələrindəki üzvlüyünü görmür.
                     </p>
                     {!workspaces && <div className="skeleton-line"></div>}
-                    {workspaces && workspaces.length === 0 && <div className="empty">Hələ aktiv workspace-in yoxdur</div>}
+                    {workspaces && workspaces.length === 0 && <div className="empty">Hələ aktiv iş sahən yoxdur</div>}
                     <div className="my-roles">
                         {workspaces && workspaces.map(w => (
                             <div className="my-role-row" key={w.id} data-testid="my-role-row">
@@ -252,7 +252,7 @@ export default function ProfilePage() {
                         {deleteAccountError && <div className="error-box">{deleteAccountError}</div>}
                         {sharedWorkspaces.length > 0 && (
                             <div className="error-box">
-                                <p>Bu workspace-lərin sahibliyini əvvəlcə başqa iştirakçıya ötür:</p>
+                                <p>Bu iş sahələrinin sahibliyini əvvəlcə başqa iştirakçıya ötür:</p>
                                 <ul>
                                     {sharedWorkspaces.map(workspace => (
                                         <li key={workspace.id}>

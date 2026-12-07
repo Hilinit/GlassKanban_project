@@ -13,7 +13,7 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
     const [collapsed, setCollapsed] = useState(false)
     const [adding, setAdding] = useState(false)
     const [title, setTitle] = useState('')
-    const [durationDays, setDurationDays] = useState('7')
+    const [boardDueDate, setBoardDueDate] = useState('')
     const [creatingBoard, setCreatingBoard] = useState(false)
     const creatingBoardRef = useRef(false)
     const [boardMenuId, setBoardMenuId] = useState(null)
@@ -36,11 +36,11 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
         try {
             await api(`/api/workspaces/${workspace.id}/boards`, {
                 method: 'POST',
-                body: { title: boardTitle, duration_days: Number(durationDays) }
+                body: { title: boardTitle, due_date: boardDueDate }
             })
-            toast('Board yaradıldı', 'success')
+            toast('Lövhə yaradıldı', 'success')
             setTitle('')
-            setDurationDays('7')
+            setBoardDueDate('')
             setAdding(false)
             onChange()
         } catch (err) {
@@ -53,14 +53,14 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
 
     async function deleteWorkspace() {
         const ok = await confirm({
-            title: 'Workspace-i sil',
-            message: `"${workspace.name}" workspace-i, içindəki bütün board-lar və tapşırıqlar həmişəlik silinəcək. Bu əməliyyat geri qaytarıla bilməz.`,
+            title: 'İş sahəsini sil',
+            message: `"${workspace.name}" iş sahəsi, içindəki bütün lövhələr və tapşırıqlar həmişəlik silinəcək. Bu əməliyyat geri qaytarıla bilməz.`,
             confirmText: 'Sil'
         })
         if (!ok) return
         try {
             await api(`/api/workspaces/${workspace.id}`, { method: 'DELETE' })
-            toast('Workspace silindi', 'success')
+            toast('İş sahəsi silindi', 'success')
             onChange()
         } catch (err) {
             toast(err.message, 'error')
@@ -78,7 +78,7 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
         e.preventDefault()
         const nextTitle = boardEditTitle.trim()
         if (!nextTitle) {
-            toast('Board adı boş ola bilməz', 'error')
+            toast('Lövhə adı boş ola bilməz', 'error')
             return
         }
         const nextDueDate = boardEditDueDate || null
@@ -95,7 +95,7 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
             })
             await onChange()
             setEditingBoardId(null)
-            toast('Board məlumatları yeniləndi', 'success')
+            toast('Lövhə məlumatları yeniləndi', 'success')
         } catch (err) {
             toast(err.message, 'error')
         } finally {
@@ -106,8 +106,8 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
     async function deleteBoard(board) {
         setBoardMenuId(null)
         const ok = await confirm({
-            title: 'Board-ı sil',
-            message: `"${board.title}" board-ı və içindəki bütün sütun, tapşırıq və şərhlər həmişəlik silinəcək.`,
+            title: 'Lövhəni sil',
+            message: `"${board.title}" lövhəsi və içindəki bütün sütun, tapşırıq və şərhlər həmişəlik silinəcək.`,
             confirmText: 'Sil'
         })
         if (!ok) return
@@ -115,7 +115,7 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
         try {
             await api(`/api/boards/${board.id}`, { method: 'DELETE' })
             setDeletedBoardIds(current => [...current, board.id])
-            toast('Board silindi', 'success')
+            toast('Lövhə silindi', 'success')
             onChange()
         } catch (err) {
             toast(err.message, 'error')
@@ -144,7 +144,7 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
                             <i className="fa-solid fa-circle-info"></i> Layihə haqqında
                         </Link>
                         {isOwner && (
-                            <button className="icon-btn" onClick={deleteWorkspace} title="Workspace-i sil" aria-label="Workspace-i sil" type="button">
+                            <button className="icon-btn" onClick={deleteWorkspace} title="İş sahəsini sil" aria-label="İş sahəsini sil" type="button">
                                 <i className="fa-regular fa-trash-can"></i>
                             </button>
                         )}
@@ -157,10 +157,23 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
                     {workspace.boards.filter(board => !deletedBoardIds.includes(board.id)).map(board => {
                         const accent = boardAccent(board.id)
                         const boardTitle = board.title
+                        const canOpen = board.can_open !== false
+                        const closedBoardMessage = 'Bu lövhəyə daxil olmaq üçün onun iştirakçısı olmalısınız.'
                         return (
                             <article
                                 key={board.id}
                                 className="board-tile"
+                                role={canOpen ? undefined : 'button'}
+                                tabIndex={canOpen ? undefined : 0}
+                                title={canOpen ? undefined : closedBoardMessage}
+                                aria-label={canOpen ? undefined : `${boardTitle}. ${closedBoardMessage}`}
+                                onClick={canOpen ? undefined : () => toast(closedBoardMessage, 'error')}
+                                onKeyDown={canOpen ? undefined : event => {
+                                    if (event.key === 'Enter' || event.key === ' ') {
+                                        event.preventDefault()
+                                        toast(closedBoardMessage, 'error')
+                                    }
+                                }}
                                 style={{
                                     '--board-accent': accent.color,
                                     '--board-accent-soft': accent.soft,
@@ -199,7 +212,7 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
                                 {editingBoardId === board.id ? (
                                     <form className="board-edit-form" onSubmit={e => saveBoardEdit(e, board)}>
                                         <label className="board-edit-field">
-                                            <span>Board adı</span>
+                                            <span>Lövhə adı</span>
                                         <input
                                             className="input"
                                             autoFocus
@@ -231,14 +244,19 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
                                             </button>
                                         </div>
                                     </form>
-                                ) : (
+                                ) : canOpen ? (
                                     <Link className="board-tile-main" href={`/board/${board.id}`}>
                                         <span className="board-tile-title">{boardTitle}</span>
                                         <span className="board-tile-label">Tapşırıqlar lövhəsi</span>
                                     </Link>
+                                ) : (
+                                    <div className="board-tile-main">
+                                        <span className="board-tile-title">{boardTitle}</span>
+                                        <span className="board-tile-label">İştirakçı deyilsən</span>
+                                    </div>
                                 )}
 
-                                {editingBoardId !== board.id && <div className="board-tile-footer">
+                                {editingBoardId !== board.id && canOpen && <div className="board-tile-footer">
                                     {board.member_count > 0 && (
                                         <span className="board-member-count">
                                             <i className="fa-solid fa-users"></i> {board.member_count} üzv
@@ -257,7 +275,7 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
                             <input
                                 className="input"
                                 autoFocus
-                                placeholder="Board adı"
+                                placeholder="Lövhə adı"
                                 maxLength={100}
                                 required
                                 value={title}
@@ -265,28 +283,25 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
                                 disabled={creatingBoard}
                             />
                             <label className="board-duration-field">
-                                <span>Müddət (gün)</span>
+                                <span>Son tarix</span>
                                 <input
                                     className="input"
-                                    type="number"
-                                    min="1"
-                                    max="3650"
-                                    step="1"
+                                    type="date"
                                     required
-                                    value={durationDays}
-                                    onChange={e => setDurationDays(e.target.value)}
+                                    value={boardDueDate}
+                                    onChange={e => setBoardDueDate(e.target.value)}
                                     disabled={creatingBoard}
                                 />
                             </label>
                             <div className="inline-actions">
                                 <button className="btn" type="submit" disabled={creatingBoard}>{creatingBoard ? 'Yaradılır...' : 'Yarat'}</button>
-                                <button className="btn-cancel" type="button" disabled={creatingBoard} onClick={() => { setAdding(false); setTitle(''); setDurationDays('7') }}>Ləğv et</button>
+                                <button className="btn-cancel" type="button" disabled={creatingBoard} onClick={() => { setAdding(false); setTitle(''); setBoardDueDate('') }}>Ləğv et</button>
                             </div>
                         </form>
                     ) : (
                         <button className="board-tile board-tile-add" onClick={() => setAdding(true)} type="button">
                             <span className="board-add-icon"><i className="fa-solid fa-plus"></i></span>
-                            <span className="board-add-title">Yeni board</span>
+                            <span className="board-add-title">Yeni lövhə</span>
                             <span className="board-add-caption">Yeni lövhə yarat və layihəni genişləndir</span>
                         </button>
                     ))}

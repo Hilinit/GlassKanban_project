@@ -13,17 +13,17 @@ export const PERMISSION_LIST = [
     { key: 'move_column', label: 'Sütunun yerini dəyişmək' },
     { key: 'delete_column', label: 'Sütunu silmək' },
     { key: 'invite_members', label: 'Üzv dəvət etmək' },
-    { key: 'remove_members', label: 'Üzvü workspace-dən çıxarmaq' },
+    { key: 'remove_members', label: 'Üzvü iş sahəsindən çıxarmaq' },
     { key: 'edit_member_titles', label: 'Üzvün vəzifəsini dəyişmək' },
     { key: 'manage_permissions', label: 'Digər üzvlərin icazələrini dəyişmək' }
 ]
 
-export const ROLE_LABELS = { owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer' }
+export const ROLE_LABELS = { owner: 'Sahib', admin: 'İnzibatçı', member: 'Üzv', viewer: 'İzləyici' }
 
 export const ROLE_HINTS = {
-    owner: 'Workspace sahibi: hər şeyi edə bilər',
+    owner: 'İş sahəsinin sahibi: hər şeyi edə bilər',
     admin: 'Tapşırıq və komandanı idarə edir, icazələri dəyişə bilməz (sahib verməyincə)',
-    member: 'İşləyir: tapşırıq, board və şərhlərlə',
+    member: 'İşləyir: tapşırıq, lövhə və şərhlərlə',
     viewer: 'Yalnız baxa bilər'
 }
 

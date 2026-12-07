@@ -86,11 +86,12 @@ router.get('/', async (req, res) => {
         ? await query(
             `SELECT b.id, b.workspace_id, b.title,
                     to_char(b.due_date, 'YYYY-MM-DD') AS due_date,
-                    (SELECT COUNT(*)::int FROM board_members bm_count WHERE bm_count.board_id = b.id) AS member_count
+                    (SELECT COUNT(*)::int FROM board_members bm_count WHERE bm_count.board_id = b.id) AS member_count,
+                    (wm.role = 'owner' OR bm.user_id IS NOT NULL) AS can_open
              FROM boards b
              JOIN workspace_members wm ON wm.workspace_id = b.workspace_id AND wm.user_id = $2 AND wm.status = 'active'
              LEFT JOIN board_members bm ON bm.board_id = b.id AND bm.user_id = $2
-             WHERE b.workspace_id = ANY($1) AND (bm.user_id IS NOT NULL OR wm.role = 'owner')
+             WHERE b.workspace_id = ANY($1)
              ORDER BY b.id`,
             [ids, req.user.id]
         )
@@ -123,11 +124,12 @@ router.get('/:id', async (req, res) => {
     const boards = await query(
         `SELECT b.id, b.workspace_id, b.title,
                 to_char(b.due_date, 'YYYY-MM-DD') AS due_date,
-                (SELECT COUNT(*)::int FROM board_members bm_count WHERE bm_count.board_id = b.id) AS member_count
+                (SELECT COUNT(*)::int FROM board_members bm_count WHERE bm_count.board_id = b.id) AS member_count,
+                (wm.role = 'owner' OR bm.user_id IS NOT NULL) AS can_open
          FROM boards b
          JOIN workspace_members wm ON wm.workspace_id = b.workspace_id AND wm.user_id = $2 AND wm.status = 'active'
          LEFT JOIN board_members bm ON bm.board_id = b.id AND bm.user_id = $2
-         WHERE b.workspace_id = $1 AND (bm.user_id IS NOT NULL OR wm.role = 'owner')
+         WHERE b.workspace_id = $1
          ORDER BY b.id`,
         [req.params.id, req.user.id]
     )
@@ -166,12 +168,13 @@ router.get('/:id/gantt', async (req, res) => {
                  JOIN columns c ON c.id = t.column_id
                  WHERE c.board_id = b.id AND t.deleted_at IS NULL
                    AND LOWER(TRANSLATE(c.title, 'əıöüğçş', 'eiougcs'))
-                       IN ('tamamlandi', 'completed', 'complete', 'done', 'finished'))::int AS completed_tasks
+                       IN ('tamamlandi', 'completed', 'complete', 'done', 'finished'))::int AS completed_tasks,
+                (wm.role = 'owner' OR bm.user_id IS NOT NULL) AS can_open
          FROM boards b
          JOIN workspace_members wm ON wm.workspace_id = b.workspace_id
              AND wm.user_id = $2 AND wm.status = 'active'
          LEFT JOIN board_members bm ON bm.board_id = b.id AND bm.user_id = $2
-         WHERE b.workspace_id = $1 AND (wm.role = 'owner' OR bm.user_id IS NOT NULL)
+         WHERE b.workspace_id = $1
          ORDER BY b.id`,
         [req.params.id, req.user.id]
     )
@@ -457,13 +460,100 @@ router.patch('/:id/members/:userId', async (req, res) => {
     let stored = target.permissions
     if (wantsAccess) {
         if (!me.perms.manage_permissions) return forbid(res)
-        if (target.role === 'owner') return res.status(400).json({ error: 'Workspace sahibinin rolu və icazələri dəyişdirilə bilməz' })
-        if (targetId === req.user.id) return res.status(403).json({ error: 'Öz rolunu və icazələrini dəyişə bilməzsən' })
+        if (targetId === req.user.id) {
+            if (me.role !== 'owner' || target.role !== 'owner') {
+                return res.status(403).json({ error: 'Öz rolunu yalnız iş sahəsinin sahibi dəyişə bilər' })
+            }
+            if (has('permissions')) {
+                return res.status(403).json({ error: 'Öz fərdi icazələrini dəyişə bilməzsən' })
+            }
+            if (!has('role') || req.body.role === 'owner') {
+                role = 'owner'
+            } else {
+                if (!ASSIGNABLE_ROLES.includes(req.body.role)) return res.status(400).json({ error: 'Rol yanlışdır' })
+                const successorId = Number(req.body.owner_successor_id)
+                if (!Number.isSafeInteger(successorId) || successorId <= 0) {
+                    return res.status(400).json({ error: 'Yeni sahib seçilməlidir' })
+                }
+                if (successorId === req.user.id) {
+                    return res.status(400).json({ error: 'Özünü yeni sahib kimi seçə bilməzsən' })
+                }
+                const successor = await getAnyMembership(workspaceId, successorId)
+                if (!successor || successor.status !== 'active') {
+                    return res.status(400).json({ error: 'Yeni sahib iş sahəsinin aktiv üzvü olmalıdır' })
+                }
+
+                await transaction(async client => {
+                    await client.query(
+                        'UPDATE workspaces SET owner_id = $2 WHERE id = $1',
+                        [workspaceId, successorId]
+                    )
+                    await client.query(
+                        `UPDATE workspace_members
+                         SET role = CASE WHEN user_id = $2 THEN 'owner' ELSE $4 END,
+                             permissions = '{}'::jsonb,
+                             updated_at = NOW()
+                         WHERE workspace_id = $1 AND user_id IN ($2, $3)`,
+                        [workspaceId, successorId, req.user.id, req.body.role]
+                    )
+                })
+
+                return res.json({
+                    member: {
+                        user_id: targetId,
+                        role: req.body.role,
+                        job_title: jobTitles[0] || '',
+                        job_titles: jobTitles,
+                        status: target.status,
+                        permissions: effectivePermissions(req.body.role, {})
+                    }
+                })
+            }
+        }
+        if (targetId !== req.user.id && target.role === 'owner' && req.body.role !== 'owner') {
+            return res.status(400).json({ error: 'Workspace sahibinin rolu və icazələri bu menyudan dəyişdirilə bilməz. Sahibliyi başqa üzvə ötürün.' })
+        }
         if (target.role === 'admin' && me.role !== 'owner') return res.status(403).json({ error: 'Admin-in icazələrini yalnız sahibi dəyişə bilər' })
 
         if (has('role')) {
-            if (!ASSIGNABLE_ROLES.includes(req.body.role)) return res.status(400).json({ error: 'Rol yanlışdır' })
+            if (!ASSIGNABLE_ROLES.includes(req.body.role) && req.body.role !== 'owner') return res.status(400).json({ error: 'Rol yanlışdır' })
+            if (req.body.role === 'owner' && me.role !== 'owner') return res.status(403).json({ error: 'Yalnız sahibi başqa üzvə təyin edə bilər' })
             if (req.body.role === 'admin' && me.role !== 'owner') return res.status(403).json({ error: 'Admin rolunu yalnız workspace sahibi verə bilər' })
+            if (req.body.role === 'owner') {
+                if (targetId === req.user.id) {
+                    role = 'owner'
+                } else {
+                    if (target.status !== 'active') return res.status(400).json({ error: 'Sahibliyi yalnız aktiv üzvə ötürmək olar' })
+
+                    await transaction(async client => {
+                        await client.query(
+                            'UPDATE workspaces SET owner_id = $2 WHERE id = $1',
+                            [workspaceId, targetId]
+                        )
+                        await client.query(
+                            `UPDATE workspace_members
+                             SET role = CASE WHEN user_id = $2 THEN 'owner' ELSE 'admin' END,
+                                 permissions = '{}'::jsonb,
+                                 updated_at = NOW()
+                             WHERE workspace_id = $1 AND user_id IN ($2, $3)`,
+                            [workspaceId, targetId, req.user.id]
+                        )
+                    })
+
+                    role = 'owner'
+                    stored = {}
+                    return res.json({
+                        member: {
+                            user_id: targetId,
+                            role,
+                            job_title: jobTitles[0] || '',
+                            job_titles: jobTitles,
+                            status: target.status,
+                            permissions: effectivePermissions(role, stored)
+                        }
+                    })
+                }
+            }
             if (req.body.role !== target.role) stored = {} // rol dəyişəndə fərdi icazələr rolun standartına qayıdır
             role = req.body.role
         }
@@ -640,7 +730,7 @@ router.get('/:id/members/:userId/profile', async (req, res) => {
 
 // ---------------------------------------------------------------- Board yaratmaq
 
-// POST /api/workspaces/:id/boards  { title, duration_days }
+// POST /api/workspaces/:id/boards  { title, due_date }
 router.post('/:id/boards', async (req, res) => {
     const membership = await getMembership(req.params.id, req.user.id)
     if (!membership) return res.status(404).json({ error: 'Workspace tapılmadı' })
@@ -650,19 +740,23 @@ router.post('/:id/boards', async (req, res) => {
     const title = typeof body.title === 'string' ? body.title.trim() : ''
     if (!title) return res.status(400).json({ error: 'Board adı tələb olunur' })
     if (title.length > 100) return res.status(400).json({ error: 'Board adı maksimum 100 simvol ola bilər' })
-    const durationDays = body.duration_days
-    if (!Number.isSafeInteger(durationDays) || durationDays < 1 || durationDays > 3650) {
-        return res.status(400).json({ error: 'Board müddəti 1-3650 gün aralığında tam ədəd olmalıdır' })
+    const dueDate = typeof body.due_date === 'string' ? body.due_date : ''
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+        return res.status(400).json({ error: 'Lövhənin son tarixi tələb olunur və düzgün formatda olmalıdır' })
+    }
+    const parsedDueDate = new Date(`${dueDate}T00:00:00.000Z`)
+    if (Number.isNaN(parsedDueDate.getTime()) || parsedDueDate.toISOString().slice(0, 10) !== dueDate) {
+        return res.status(400).json({ error: 'Lövhənin son tarixi düzgün tarix olmalıdır' })
     }
 
     const board = await transaction(async (client) => {
         const created = await client.query(
             `INSERT INTO boards (workspace_id, title, due_date)
-             VALUES ($1, $2, CURRENT_DATE + $3::integer)
+             VALUES ($1, $2, $3::date)
              RETURNING id, workspace_id, title,
                        to_char(due_date, 'YYYY-MM-DD') AS due_date,
                        to_char(created_at::date, 'YYYY-MM-DD') AS created_date`,
-            [req.params.id, title, durationDays]
+            [req.params.id, title, dueDate]
         )
         const boardId = created.rows[0].id
 

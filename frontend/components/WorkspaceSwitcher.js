@@ -2,9 +2,10 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { api } from '@/lib/api'
+import DropdownPicker from '@/components/DropdownPicker'
 
-// Workspace dəyişdirici: yalnız aktiv üzv olduğum workspace-lər. Seçiləndə həmin workspace-in səhifəsinə keçir
-// (eyni bölmədə qalır: Board-lar, Komanda və ya Layihə haqqında).
+// İş sahəsi dəyişdirici: yalnız aktiv üzv olduğum iş sahələri. Seçiləndə həmin iş sahəsinin səhifəsinə keçir
+// (eyni bölmədə qalır: Lövhələr, Komanda və ya Layihə haqqında).
 export default function WorkspaceSwitcher({ currentId, tab }) {
     const router = useRouter()
     const [workspaces, setWorkspaces] = useState([])
@@ -31,16 +32,13 @@ export default function WorkspaceSwitcher({ currentId, tab }) {
     return (
         <div className="switcher">
             <i className="fa-solid fa-layer-group"></i>
-            <select
-                className="filter-select switcher-select"
+            <DropdownPicker
+                className="switcher-picker"
                 value={currentId}
-                onChange={e => router.push(`/workspace/${e.target.value}${tab === 'team' ? '/team' : tab === 'about' ? '/about' : ''}`)}
-                aria-label="Workspace seç"
-            >
-                {workspaces.map(w => (
-                    <option key={w.id} value={w.id}>{w.name}</option>
-                ))}
-            </select>
+                options={workspaces.map(w => ({ value: w.id, label: w.name }))}
+                onChange={value => router.push(`/workspace/${value}${tab === 'team' ? '/team' : tab === 'about' ? '/about' : ''}`)}
+                ariaLabel="İş sahəsi seç"
+            />
         </div>
     )
 }

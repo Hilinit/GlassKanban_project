@@ -9,7 +9,7 @@ import LoadingScreen from '@/components/LoadingScreen'
 import TeamManagement from '@/components/TeamManagement'
 import WorkspaceNav from '@/components/WorkspaceNav'
 
-// Team Management: yalnız seçilmiş workspace-in komandası (workspace dəyişəndə əvvəlki məlumat silinir)
+// Team Management: yalnız seçilmiş iş sahəsinin komandası (iş sahəsi dəyişəndə əvvəlki məlumat silinir)
 export default function TeamPage() {
     const { id } = useParams()
     const user = useRequireAuth()
@@ -41,12 +41,12 @@ export default function TeamPage() {
             {notFound && (
                 <div className="glass-panel center-panel">
                     <i className="fa-regular fa-face-frown big-icon"></i>
-                    <p>Bu workspace tapılmadı və ya onun aktiv üzvü deyilsən.</p>
+                    <p>Bu iş sahəsi tapılmadı və ya onun aktiv üzvü deyilsən.</p>
                     <Link href="/" className="btn">Ana səhifəyə qayıt</Link>
                 </div>
             )}
             {error && <div className="error-box">{error}</div>}
-            {!workspace && !notFound && !error && <LoadingScreen text="Workspace yüklənir..." />}
+            {!workspace && !notFound && !error && <LoadingScreen text="İş sahəsi yüklənir..." />}
 
             {workspace && (
                 <>

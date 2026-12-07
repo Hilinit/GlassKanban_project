@@ -53,7 +53,15 @@ router.get('/:id', async (req, res) => {
     )
 
     res.json({
-        board: { id: board.id, workspace_id: board.workspace_id, title: board.title, created_at: board.created_at },
+        board: {
+            id: board.id,
+            workspace_id: board.workspace_id,
+            title: board.title,
+            due_date: board.due_date
+                ? new Date(board.due_date).toISOString().slice(0, 10)
+                : null,
+            created_at: board.created_at
+        },
         workspace: workspaces[0],
         members,
         available_members: availableMembers,
@@ -152,15 +160,32 @@ router.patch('/:id', async (req, res) => {
     let dueDate = board.due_date
     if (has('due_date')) {
         dueDate = body.due_date
-        if (dueDate === null || dueDate === '') {
-            dueDate = null
-        } else if (typeof dueDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+        if (typeof dueDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
             return res.status(400).json({ error: 'Deadline düzgün tarix formatında olmalıdır' })
         } else {
             const parsedDate = new Date(`${dueDate}T00:00:00.000Z`)
             if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== dueDate) {
                 return res.status(400).json({ error: 'Deadline düzgün tarix olmalıdır' })
             }
+        }
+    }
+    if (typeof dueDate === 'string' || dueDate instanceof Date) {
+        const normalizedDueDate = dueDate instanceof Date
+            ? dueDate.toISOString().slice(0, 10)
+            : dueDate
+        const taskRows = await query(
+            `SELECT to_char(t.due_date, 'YYYY-MM-DD') AS due_date
+             FROM tasks t
+             JOIN columns c ON c.id = t.column_id
+             WHERE c.board_id = $1 AND t.deleted_at IS NULL AND t.due_date IS NOT NULL
+             ORDER BY t.due_date DESC
+             LIMIT 1`,
+            [board.id]
+        )
+        if (taskRows[0]?.due_date && taskRows[0].due_date > normalizedDueDate) {
+            return res.status(400).json({
+                error: `Lövhənin son tarixi mövcud tapşırığın son tarixini (${taskRows[0].due_date}) keçməz şəkildə təyin edilə bilməz`
+            })
         }
     }
     const rows = await query(

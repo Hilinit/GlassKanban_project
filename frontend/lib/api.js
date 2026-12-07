@@ -35,22 +35,22 @@ function errorGuidance(status, path, serverMessage) {
             return 'Şərhi yalnız onu yazan istifadəçi silə bilər.'
         }
         if (path.includes('/progress-messages/')) {
-            return 'İcra qeydini yalnız onu yazan şəxs və ya workspace sahibi silə bilər.'
+            return 'İcra qeydini yalnız onu yazan şəxs və ya iş sahəsinin sahibi silə bilər.'
         }
-        return 'Workspace sahibindən rolunu və bu əməliyyat üçün icazəni yoxlamasını istə.'
+        return 'İş sahəsinin sahibindən rolunu və bu əməliyyat üçün icazəni yoxlamasını istə.'
     }
     if (status === 404) {
         if (path.startsWith('/api/tasks/')) {
             return 'Tapşırıq və ya onun məlumatı silinmiş ola bilər. Lövhəni yenilə və tapşırığı siyahıdan yenidən aç.'
         }
         if (path.startsWith('/api/boards/')) {
-            return 'Board silinmiş və ya girişin dəyişmiş ola bilər. Workspace səhifəsini yenilə.'
+            return 'Lövhə silinmiş və ya girişin dəyişmiş ola bilər. İş sahəsi səhifəsini yenilə.'
         }
         if (path.startsWith('/api/columns/')) {
             return 'Sütun silinmiş və ya dəyişmiş ola bilər. Lövhəni yenilə və yenidən cəhd et.'
         }
         if (path.startsWith('/api/workspaces/')) {
-            return 'Workspace və ya onun məlumatı əlçatan deyil. Workspace siyahısını yenilə.'
+            return 'İş sahəsi və ya onun məlumatı əlçatan deyil. İş sahələri siyahısını yenilə.'
         }
         return 'Məlumat silinmiş və ya girişin dəyişmiş ola bilər. Səhifəni yenilə və siyahıdan yenidən aç.'
     }

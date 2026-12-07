@@ -13,6 +13,7 @@ import Header from '@/components/Header'
 import LoadingScreen from '@/components/LoadingScreen'
 import Avatar from '@/components/Avatar'
 import Column from '@/components/Column'
+import DropdownPicker from '@/components/DropdownPicker'
 import TaskModal from '@/components/TaskModal'
 
 // Board səhifəsi: sütunlar, kartlar, sürüşdürmə, axtarış, filtrlər və statistika
@@ -236,14 +237,14 @@ export default function BoardPage() {
 
     async function deleteBoard() {
         const ok = await confirm({
-            title: 'Board-ı sil',
-            message: `"${data.board.title}" board-ı və içindəki bütün sütun, tapşırıq və şərhlər həmişəlik silinəcək.`,
+            title: 'Lövhəni sil',
+            message: `"${data.board.title}" lövhəsi və içindəki bütün sütun, tapşırıq və şərhlər həmişəlik silinəcək.`,
             confirmText: 'Sil'
         })
         if (!ok) return
         try {
             await api(`/api/boards/${boardId}`, { method: 'DELETE' })
-            toast('Board silindi', 'success')
+            toast('Lövhə silindi', 'success')
             router.push('/')
         } catch (err) {
             toast(err.message, 'error')
@@ -382,7 +383,7 @@ export default function BoardPage() {
                 <Header user={user} />
                 <div className="glass-panel center-panel">
                     <i className="fa-regular fa-face-frown big-icon"></i>
-                    <p>Bu board tapılmadı və ya ona çıxışın yoxdur.</p>
+                    <p>Bu lövhə tapılmadı və ya ona çıxışın yoxdur.</p>
                     <Link href="/" className="btn">Ana səhifəyə qayıt</Link>
                 </div>
             </div>
@@ -406,7 +407,7 @@ export default function BoardPage() {
                             <div className="column skeleton-block"></div>
                             <div className="column skeleton-block"></div>
                         </div>
-                        <LoadingScreen text="Board yüklənir..." />
+                        <LoadingScreen text="Lövhə yüklənir..." />
                     </>
                 )}
             </div>
@@ -449,25 +450,35 @@ export default function BoardPage() {
                     />
                 </div>
 
-                <select className="filter-select" value={priorityFilter} onChange={e => setPriorityFilter(e.target.value)}>
-                    <option value="all">Bütün Prioritetlər</option>
-                    <option value="high">Yüksək Prioritet</option>
-                    <option value="medium">Orta Prioritet</option>
-                    <option value="low">Aşağı Prioritet</option>
-                </select>
+                <DropdownPicker
+                    className="filter-picker"
+                    value={priorityFilter}
+                    onChange={setPriorityFilter}
+                    ariaLabel="Prioritet filtri"
+                    options={[
+                        { value: 'all', label: 'Bütün Prioritetlər' },
+                        { value: 'high', label: 'Yüksək Prioritet' },
+                        { value: 'medium', label: 'Orta Prioritet' },
+                        { value: 'low', label: 'Aşağı Prioritet' }
+                    ]}
+                />
 
-                <select className="filter-select" value={assigneeFilter} onChange={e => setAssigneeFilter(e.target.value)}>
-                    <option value="all">Bütün üzvlər</option>
-                    <option value="me">Mənə təyin olunanlar</option>
-                    {data.members.map(m => (
-                        <option key={m.id} value={m.id}>{m.name}</option>
-                    ))}
-                </select>
+                <DropdownPicker
+                    className="filter-picker"
+                    value={assigneeFilter}
+                    onChange={setAssigneeFilter}
+                    ariaLabel="İştirakçı filtri"
+                    options={[
+                        { value: 'all', label: 'Bütün üzvlər' },
+                        { value: 'me', label: 'Mənə təyin olunanlar' },
+                        ...data.members.map(m => ({ value: String(m.id), label: m.name }))
+                    ]}
+                />
             </Header>
 
             <div className="board-bar">
                 <div className="board-bar-left">
-                    <Link href={`/workspace/${data.workspace.id}`} className="back-link" title="Workspace-ə qayıt" aria-label="Workspace-ə qayıt">
+                    <Link href={`/workspace/${data.workspace.id}`} className="back-link" title="İş sahəsinə qayıt" aria-label="İş sahəsinə qayıt">
                         <i className="fa-solid fa-arrow-left"></i>
                     </Link>
 
@@ -548,7 +559,7 @@ export default function BoardPage() {
                             </div>
                             {canManageBoard && (
                                 <div className="board-member-add">
-                                    <strong className="board-member-add-title">Workspace üzvlərindən seç</strong>
+                                    <strong className="board-member-add-title">İş sahəsinin üzvlərindən seç</strong>
                                     <div className="board-member-options">
                                         {(data.available_members || []).filter(m => !data.members.some(existing => existing.id === m.id)).map(member => (
                                             <label className="board-member-option" key={member.id}>
@@ -608,7 +619,7 @@ export default function BoardPage() {
                     </div>
 
                     {canManageBoard && (
-                        <button className="icon-btn icon-btn-lg" onClick={deleteBoard} title="Board-ı sil" aria-label="Board-ı sil" type="button">
+                        <button className="icon-btn icon-btn-lg" onClick={deleteBoard} title="Lövhəni sil" aria-label="Lövhəni sil" type="button">
                             <i className="fa-regular fa-trash-can"></i>
                         </button>
                     )}
@@ -665,23 +676,19 @@ export default function BoardPage() {
                             {data.permissions.create_column && <div className="add-column">
                                 {addingColumn ? (
                                     <form onSubmit={addColumn}>
-                                        <select
-                                            className="input"
-                                            autoFocus
+                                        <DropdownPicker
                                             value={newColumnPreset}
-                                            onChange={e => {
-                                                setNewColumnPreset(e.target.value)
+                                            onChange={value => {
+                                                setNewColumnPreset(value)
                                                 setNewColumnTitle('')
                                             }}
-                                            onKeyDown={e => { if (e.key === 'Escape') { setAddingColumn(false); setNewColumnPreset(''); setNewColumnTitle('') } }}
-                                            required
-                                        >
-                                            <option value="" disabled>Status seçin</option>
-                                            {COLUMN_STATUS_OPTIONS.map(option => (
-                                                <option key={option.value} value={option.value}>{option.label}</option>
-                                            ))}
-                                            <option value="custom">Fərdi sütun...</option>
-                                        </select>
+                                            placeholder="Status seçin"
+                                            ariaLabel="Yeni sütun statusu"
+                                            options={[
+                                                ...COLUMN_STATUS_OPTIONS.map(option => ({ value: option.value, label: option.label })),
+                                                { value: 'custom', label: 'Fərdi sütun...' }
+                                            ]}
+                                        />
                                         {newColumnPreset === 'custom' && (
                                             <input
                                                 className="input"
@@ -724,6 +731,7 @@ export default function BoardPage() {
                     members={data.members}
                     user={user}
                     permissions={data.permissions}
+                    boardDueDate={data.board.due_date}
                     onClose={() => setOpenTaskId(null)}
                     onChanged={load}
                 />

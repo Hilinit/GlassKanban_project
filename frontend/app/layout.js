@@ -3,7 +3,7 @@ import UIProvider from '@/components/UIProvider'
 
 export const metadata = {
     title: 'GlassKanban',
-    description: 'Komanda ilə birlikdə işlə: workspace, board və tapşırıqlar'
+    description: 'Komanda ilə birlikdə işlə: iş sahəsi, lövhə və tapşırıqlar'
 }
 
 export default function RootLayout({ children }) {

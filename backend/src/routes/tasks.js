@@ -47,6 +47,17 @@ async function validateTaskInput(body, workspaceId, existing, boardId = existing
         due_date = body.due_date || null
         if (due_date && !/^\d{4}-\d{2}-\d{2}$/.test(due_date)) return { error: 'Tarix formatı yanlışdır' }
     }
+    if (due_date && boardId) {
+        const boardRows = await query(
+            `SELECT to_char(due_date, 'YYYY-MM-DD') AS due_date
+             FROM boards WHERE id = $1`,
+            [boardId]
+        )
+        const boardDueDate = boardRows[0]?.due_date
+        if (boardDueDate && due_date > boardDueDate) {
+            return { error: `Tapşırığın son tarixi lövhənin son tarixini (${boardDueDate}) keçə bilməz` }
+        }
+    }
 
     let assignee_id = existing ? existing.assignee_id : null
     if (has('assignee_id')) {

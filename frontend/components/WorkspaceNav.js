@@ -5,7 +5,7 @@ import { formatDate } from '@/lib/format'
 import { formatJobTitles } from '@/lib/jobTitles'
 import WorkspaceIcon from '@/components/WorkspaceIcon'
 
-// Seçilmiş workspace-in başlığı: ad, MƏNİM rolum və vəzifəm (yalnız bu workspace-də) və bölmələr
+// Seçilmiş iş sahəsinin başlığı: ad, MƏNİM rolum və vəzifəm (yalnız bu iş sahəsində) və bölmələr
 // tab = 'boards' | 'team' | 'about'
 export default function WorkspaceNav({ workspace, tab }) {
     const hasProjectInfo = workspace.category || workspace.start_date || workspace.end_date
@@ -18,8 +18,8 @@ export default function WorkspaceNav({ workspace, tab }) {
                     <div>
                         <h2 className="hero-title">{workspace.name}</h2>
                         <div className="ws-meta">
-                            <span className="role-tag" title="Bu workspace-dəki rolun">{ROLE_LABELS[workspace.role]}</span>
-                            <span className="meta-chip" title="Bu workspace-dəki vəzifələrin">
+                            <span className="role-tag" title="Bu iş sahəsindəki rolun">{ROLE_LABELS[workspace.role]}</span>
+                            <span className="meta-chip" title="Bu iş sahəsindəki vəzifələrin">
                                 <i className="fa-solid fa-briefcase"></i> {formatJobTitles(workspace.job_titles, workspace.job_title) || 'Vəzifə təyin edilməyib'}
                             </span>
                             <span className="meta-chip"><i className="fa-solid fa-user-group"></i> {workspace.member_count} üzv</span>
@@ -39,7 +39,7 @@ export default function WorkspaceNav({ workspace, tab }) {
 
             <nav className="tabs">
                 <Link href={`/workspace/${workspace.id}`} className={tab === 'boards' ? 'tab active' : 'tab'}>
-                    <i className="fa-solid fa-table-columns"></i> Board-lar
+                    <i className="fa-solid fa-table-columns"></i> Lövhələr
                 </Link>
                 <Link href={`/workspace/${workspace.id}/team`} className={tab === 'team' ? 'tab active' : 'tab'}>
                     <i className="fa-solid fa-user-group"></i> Komanda

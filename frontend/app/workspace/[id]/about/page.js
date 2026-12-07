@@ -110,7 +110,7 @@ export default function WorkspaceAboutPage() {
             {notFound && (
                 <div className="glass-panel center-panel">
                     <i className="fa-regular fa-face-frown big-icon"></i>
-                    <p>Bu workspace tapılmadı və ya onun aktiv üzvü deyilsən.</p>
+                    <p>Bu iş sahəsi tapılmadı və ya onun aktiv üzvü deyilsən.</p>
                     <Link href="/" className="btn">Ana səhifəyə qayıt</Link>
                 </div>
             )}
@@ -140,14 +140,14 @@ export default function WorkspaceAboutPage() {
                                     <i className="fa-solid fa-pen"></i> Redaktə et
                                 </button>
                             )}
-                            {workspace.role !== 'owner' && <span className="role-tag">Yalnız owner dəyişə bilər</span>}
+                            {workspace.role !== 'owner' && <span className="role-tag">Yalnız sahib dəyişə bilər</span>}
                         </div>
 
                         {workspace.role === 'owner' && editing && form ? (
                             <form onSubmit={save}>
                                 <div className="field-row">
                                     <div className="field">
-                                        <label htmlFor="project-name">Workspace / layihə adı</label>
+                                        <label htmlFor="project-name">İş sahəsi / layihə adı</label>
                                         <input
                                             id="project-name"
                                             className="input"
@@ -218,7 +218,7 @@ export default function WorkspaceAboutPage() {
                                     </div>
                                 </div>
                                 <div className="project-about-actions">
-                                    <p className="hint">Dəyişikliklər workspace üzvlərinin hamısına görünəcək.</p>
+                                    <p className="hint">Dəyişikliklər iş sahəsinin üzvlərinin hamısına görünəcək.</p>
                                     <div className="inline-actions">
                                         <button className="btn" type="submit" disabled={saving}>
                                             {saving ? 'Yadda saxlanılır...' : 'Dəyişiklikləri yadda saxla'}
@@ -231,7 +231,7 @@ export default function WorkspaceAboutPage() {
                             </form>
                         ) : (
                             <dl className="profile-list wide project-about-view">
-                                <dt>Workspace / layihə adı</dt><dd>{workspace.name}</dd>
+                                <dt>İş sahəsi / layihə adı</dt><dd>{workspace.name}</dd>
                                 <dt>Kateqoriya</dt><dd>{workspace.category || 'Daxil edilməyib'}</dd>
                                 <dt>Layihənin təsviri</dt><dd>{workspace.description || 'Daxil edilməyib'}</dd>
                                 <dt>Layihənin məqsədi</dt><dd>{workspace.goal || 'Daxil edilməyib'}</dd>

@@ -20,7 +20,7 @@ export default function NotificationList({ notifications, onChanged }) {
     async function respond(notification, action) {
         try {
             await api(`/api/invitations/${notification.workspace_id}/${action}`, { method: 'POST' })
-            toast(action === 'accept' ? 'Workspace-ə qoşuldun' : 'Dəvəti rədd etdin', 'success')
+            toast(action === 'accept' ? 'İş sahəsinə qoşuldun' : 'Dəvəti rədd etdin', 'success')
             window.dispatchEvent(new Event('gk-memberships-changed')) // workspace siyahısı və zəngdəki say yenilənsin
         } catch (err) {
             toast(err.message, 'error')
@@ -36,7 +36,7 @@ export default function NotificationList({ notifications, onChanged }) {
         <ul className="notification-list">
             {notifications.map(n => {
                 const actor = <strong>{n.actor_name || 'Kimsə'}</strong>
-                const workspace = <strong>{n.workspace_name || 'workspace'}</strong>
+                const workspace = <strong>{n.workspace_name || 'iş sahəsi'}</strong>
                 return (
                     <li key={n.id} className={n.is_read ? 'notification' : 'notification unread'} onClick={() => markRead(n)}>
                         <div className="notification-icon">
@@ -51,10 +51,10 @@ export default function NotificationList({ notifications, onChanged }) {
                         </div>
                         <div className="notification-body">
                             <p className="notification-text">
-                                {n.type === 'invitation' && <>{actor} səni {workspace} workspace-inə qoşulmağa dəvət etdi.</>}
-                                {n.type === 'invitation_accepted' && <>{actor} {workspace} workspace-inə qoşulma sorğusunu <b>qəbul etdi</b>.</>}
-                                {n.type === 'invitation_rejected' && <>{actor} {workspace} workspace-inə qoşulma sorğusunu <b>rədd etdi</b>.</>}
-                                {n.type === 'board_added' && <>{actor} səni <b>{n.board_name || 'board'}</b> lövhəsinə əlavə etdi.</>}
+                                {n.type === 'invitation' && <>{actor} səni {workspace} iş sahəsinə qoşulmağa dəvət etdi.</>}
+                                {n.type === 'invitation_accepted' && <>{actor} {workspace} iş sahəsinə qoşulma sorğusunu <b>qəbul etdi</b>.</>}
+                                {n.type === 'invitation_rejected' && <>{actor} {workspace} iş sahəsinə qoşulma sorğusunu <b>rədd etdi</b>.</>}
+                                {n.type === 'board_added' && <>{actor} səni <b>{n.board_name || 'lövhə'}</b> lövhəsinə əlavə etdi.</>}
                                 {n.type === 'task_assigned' && <>{actor} səni <b>{n.task_title || 'tapşırıq'}</b> tapşırığına təyin etdi.</>}
                                 {n.type === 'task_deadline_approaching' && <><b>{n.task_title || 'Tapşırıq'}</b> üçün son tarix yaxınlaşır{n.task_due_date ? ` (${n.task_due_date})` : ''}.</>}
                             </p>

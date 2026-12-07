@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import Modal from '@/components/Modal'
+import DropdownPicker from '@/components/DropdownPicker'
 import { useUI } from '@/components/UIProvider'
 import Avatar from '@/components/Avatar'
 import { dateFromToday, formatDateTime } from '@/lib/format'
@@ -21,7 +22,7 @@ const DATE_SHORTCUTS = [
 
 // Tapşırığın tam görünüşü: başlıq, açıqlama, prioritet, tarix, təyin olunan şəxs, sütun, şərhlər
 // columns = [{ id, title, count }]  (sütunu dəyişmək üçün)
-export default function TaskModal({ taskId, columns, members, user, permissions, onClose, onChanged }) {
+export default function TaskModal({ taskId, columns, members, user, permissions, boardDueDate, onClose, onChanged }) {
     const { toast, confirm } = useUI()
     const [task, setTask] = useState(null)
     const [comments, setComments] = useState([])
@@ -284,10 +285,29 @@ export default function TaskModal({ taskId, columns, members, user, permissions,
 
                         <div className="field">
                             <label>Son tarix</label>
-                            <input className="input" type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} disabled={!canEdit} />
+                            <input
+                                className="input"
+                                type="date"
+                                value={dueDate}
+                                max={boardDueDate || undefined}
+                                onChange={e => {
+                                    const nextDate = e.target.value
+                                    if (!boardDueDate || !nextDate || nextDate <= boardDueDate) setDueDate(nextDate)
+                                }}
+                                disabled={!canEdit}
+                            />
                             <div className="chip-row">
                                 {DATE_SHORTCUTS.map(s => (
-                                    <button key={s.label} type="button" className="chip" onClick={() => setDueDate(dateFromToday(s.offset))} disabled={!canEdit}>
+                                    <button
+                                        key={s.label}
+                                        type="button"
+                                        className="chip"
+                                        onClick={() => {
+                                            const nextDate = dateFromToday(s.offset)
+                                            if (!boardDueDate || nextDate <= boardDueDate) setDueDate(nextDate)
+                                        }}
+                                        disabled={!canEdit}
+                                    >
                                         {s.label}
                                     </button>
                                 ))}
@@ -302,12 +322,20 @@ export default function TaskModal({ taskId, columns, members, user, permissions,
                         <div className="field-row">
                             <div className="field">
                                 <label>Təyin olunan şəxs</label>
-                                <select className="input" value={assigneeId} onChange={e => setAssigneeId(e.target.value)} disabled={!canAssign}>
-                                    <option value="">Təyin olunmayıb</option>
-                                    {members.map(m => (
-                                        <option key={m.id} value={m.id}>{m.name}{m.id === user.id ? ' (sən)' : ''}</option>
-                                    ))}
-                                </select>
+                                <DropdownPicker
+                                    value={assigneeId}
+                                    placeholder="Təyin olunmayıb"
+                                    ariaLabel="Təyin olunan şəxs"
+                                    disabled={!canAssign}
+                                    options={[
+                                        { value: '', label: 'Təyin olunmayıb' },
+                                        ...members.map(m => ({
+                                            value: String(m.id),
+                                            label: `${m.name}${m.id === user.id ? ' (sən)' : ''}`
+                                        }))
+                                    ]}
+                                    onChange={setAssigneeId}
+                                />
                                 {canAssign && assigneeId !== String(user.id) && (
                                     <button type="button" className="link-btn" onClick={() => setAssigneeId(String(user.id))}>
                                         Özümə təyin et
@@ -316,11 +344,14 @@ export default function TaskModal({ taskId, columns, members, user, permissions,
                             </div>
                             <div className="field">
                                 <label>Sütun</label>
-                                <select className="input" value={columnId} onChange={e => setColumnId(e.target.value)} disabled={!canMoveFromModal}>
-                                    {columns.map(c => (
-                                        <option key={c.id} value={c.id}>{c.title}</option>
-                                    ))}
-                                </select>
+                                <DropdownPicker
+                                    value={columnId}
+                                    placeholder="Sütun seçin"
+                                    ariaLabel="Sütun"
+                                    disabled={!canMoveFromModal}
+                                    options={columns.map(c => ({ value: String(c.id), label: c.title }))}
+                                    onChange={setColumnId}
+                                />
                             </div>
                         </div>
 

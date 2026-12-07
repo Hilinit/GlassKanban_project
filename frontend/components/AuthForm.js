@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { api, saveSession } from '@/lib/api'
 
 const FEATURES = [
-    { icon: 'fa-layer-group', title: 'Workspace və komanda', text: 'Komanda üzvlərini dəvət et, eyni layihədə birlikdə işləyin.' },
+    { icon: 'fa-layer-group', title: 'İş sahəsi və komanda', text: 'Komanda üzvlərini dəvət et, eyni layihədə birlikdə işləyin.' },
     { icon: 'fa-hand', title: 'Sürüşdürməklə idarə', text: 'Tapşırıqları və sütunları tutub istədiyin yerə at.' },
     { icon: 'fa-cloud', title: 'Hər cihazdan eyni məlumat', text: 'Telefon, noutbuk fərq etmir: hər şey bulud bazasında saxlanılır.' }
 ]
@@ -62,7 +62,7 @@ export default function AuthForm({ mode }) {
 
                 <div className="auth-card">
                     <h2 className="auth-title">{isRegister ? 'Hesab yarat' : 'Xoş gəldin'}</h2>
-                    <p className="auth-sub">{isRegister ? 'Qeydiyyatdan keç və ilk workspace-in hazır olsun.' : 'Hesabına daxil ol.'}</p>
+                    <p className="auth-sub">{isRegister ? 'Qeydiyyatdan keç və ilk iş sahən hazır olsun.' : 'Hesabına daxil ol.'}</p>
 
                     <form onSubmit={handleSubmit}>
                         {isRegister && (
