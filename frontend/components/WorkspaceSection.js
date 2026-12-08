@@ -117,6 +117,7 @@ function parseBoardEditDate(value) {
 export default function WorkspaceSection({ workspace, user, onChange, showWorkspaceHeader = true }) {
     const { toast, confirm } = useUI()
     const [collapsed, setCollapsed] = useState(false)
+    const [projectBoardsCollapsed, setProjectBoardsCollapsed] = useState(false)
     const [adding, setAdding] = useState(false)
     const [title, setTitle] = useState('')
     const [boardDueDays, setBoardDueDays] = useState('')
@@ -143,6 +144,7 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
     }, [workspace.boards])
 
     const visibleBoards = boardOrder.filter(board => !deletedBoardIds.includes(board.id))
+    const boardsCollapsed = showWorkspaceHeader ? collapsed : projectBoardsCollapsed
     const previousBoard = visibleBoards.length ? visibleBoards[visibleBoards.length - 1] : null
     const fallbackStartDate = workspace.start_date
         || visibleBoards[0]?.start_date
@@ -455,7 +457,7 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
     }
 
     return (
-        <section className="workspace">
+        <section className={`workspace${boardsCollapsed ? ' workspace-collapsed' : ''}${!showWorkspaceHeader ? ' project-workspace' : ''}`}>
             {showWorkspaceHeader && (
                 <div className="workspace-head">
                     <button className="workspace-title" onClick={() => setCollapsed(!collapsed)} type="button" title={collapsed ? 'Aç' : 'Bağla'}>
@@ -484,9 +486,24 @@ export default function WorkspaceSection({ workspace, user, onChange, showWorksp
                 </div>
             )}
 
-            {(!showWorkspaceHeader || !collapsed) && (
-                <div className="board-grid">
-                    {visibleBoards.map(board => {
+            {!showWorkspaceHeader && (
+                <div className="workspace-head project-board-head">
+                    <button
+                        className="workspace-title"
+                        type="button"
+                        aria-expanded={!projectBoardsCollapsed}
+                        aria-controls={`project-boards-${workspace.id}`}
+                        onClick={() => setProjectBoardsCollapsed(value => !value)}
+                    >
+                        <h2>Lövhələr ({visibleBoards.length})</h2>
+                        <i className={projectBoardsCollapsed ? 'fa-solid fa-chevron-down chevron' : 'fa-solid fa-chevron-up chevron'}></i>
+                    </button>
+                </div>
+            )}
+
+            {(!showWorkspaceHeader || !boardsCollapsed || canCreateBoard) && (
+                <div id={!showWorkspaceHeader ? `project-boards-${workspace.id}` : undefined} className="board-grid">
+                    {(!showWorkspaceHeader || !boardsCollapsed) && visibleBoards.map(board => {
                         const accent = boardAccent(board.id)
                         const boardTitle = board.title
                         const canOpen = board.can_open !== false

@@ -217,7 +217,13 @@ export default function WorkspaceGanttPage() {
                             </div>
                         ) : (
                             <div className="gantt-scroll">
-                                <div className="gantt-chart" style={{ minWidth: `${Math.max(960, markers.length * 80 + 410)}px` }}>
+                                <div
+                                    className="gantt-chart"
+                                    style={{
+                                        '--gantt-chart-width': `${Math.max(960, markers.length * 80 + 410)}px`,
+                                        '--gantt-chart-mobile-width': `${Math.max(620, markers.length * 62 + 250)}px`
+                                    }}
+                                >
                                     <div className="gantt-axis-row">
                                         <div className="gantt-axis-label">İş / mərhələ</div>
                                         <div className="gantt-axis">

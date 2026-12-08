@@ -18,6 +18,8 @@ export default function TeamManagement({ workspaceId }) {
     const [loadError, setLoadError] = useState('')
     const [editing, setEditing] = useState(null)
     const [profileFor, setProfileFor] = useState(null)
+    const [inviteCollapsed, setInviteCollapsed] = useState(false)
+    const [activeCollapsed, setActiveCollapsed] = useState(false)
 
     // dəvət formu
     const [email, setEmail] = useState('')
@@ -168,38 +170,66 @@ export default function TeamManagement({ workspaceId }) {
         <div className="team">
             {canInvite && (
                 <form className="glass-panel invite-form" onSubmit={invite}>
-                    <h3><i className="fa-solid fa-user-plus"></i> Üzv dəvət et</h3>
-                    <p className="hint">
-                        İstifadəçi əvvəlcə GlassKanban-da qeydiyyatdan keçməli və e-poçtunu sənə bildirməlidir.
-                        Dəvət ona bildiriş kimi gedir. O qəbul edənə qədər üzvlük <strong>Pending</strong> qalır.
-                    </p>
-                    <div className="invite-grid">
-                        <div className="field">
-                            <label htmlFor="invite-email">İstifadəçinin e-poçtu (hesab adı)</label>
-                            <input id="invite-email" className="input" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="ad@mail.com" required />
-                        </div>
-                        <div className="field">
-                            <label htmlFor="invite-role">Rol</label>
-                            <RolePicker
-                                id="invite-role"
-                                value={inviteRole}
-                                options={me.role === 'owner' ? ['admin', 'member', 'viewer'] : ['member', 'viewer']}
-                                onChange={setInviteRole}
-                                disabled={sending}
-                            />
-                        </div>
-                        {canEditTitles && <div className="field">
-                            <label htmlFor="invite-title">Vəzifələr (istəyə görə)</label>
-                            <JobTitlePicker id="invite-title" options={knownTitles} value={inviteJobTitles} onChange={setInviteJobTitles} disabled={sending} />
-                        </div>}
+                    <div className="team-section-heading">
+                        <h3><i className="fa-solid fa-user-plus"></i> Üzv dəvət et</h3>
+                        <button
+                            className="team-section-toggle"
+                            type="button"
+                            aria-expanded={!inviteCollapsed}
+                            aria-controls={`invite-content-${workspaceId}`}
+                            onClick={() => setInviteCollapsed(value => !value)}
+                        >
+                            <span><i className="fa-solid fa-user-plus"></i> Üzv dəvət et</span>
+                            <i className={`fa-solid ${inviteCollapsed ? 'fa-chevron-down' : 'fa-chevron-up'}`} aria-hidden="true"></i>
+                        </button>
                     </div>
-                    {inviteError && <div className="error-box">{inviteError}</div>}
-                    <button className="btn" type="submit" disabled={sending}>{sending ? 'Göndərilir...' : 'Dəvət göndər'}</button>
+                    <div id={`invite-content-${workspaceId}`} className={`team-section-content${inviteCollapsed ? ' is-collapsed' : ''}`}>
+                        <p className="hint">
+                            İstifadəçi əvvəlcə GlassKanban-da qeydiyyatdan keçməli və e-poçtunu sənə bildirməlidir.
+                            Dəvət ona bildiriş kimi gedir. O qəbul edənə qədər üzvlük <strong>Pending</strong> qalır.
+                        </p>
+                        <div className="invite-grid">
+                            <div className="field">
+                                <label htmlFor="invite-email">İstifadəçinin e-poçtu (hesab adı)</label>
+                                <input id="invite-email" className="input" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="ad@mail.com" required />
+                            </div>
+                            <div className="field">
+                                <label htmlFor="invite-role">Rol</label>
+                                <RolePicker
+                                    id="invite-role"
+                                    value={inviteRole}
+                                    options={me.role === 'owner' ? ['admin', 'member', 'viewer'] : ['member', 'viewer']}
+                                    onChange={setInviteRole}
+                                    disabled={sending}
+                                />
+                            </div>
+                            {canEditTitles && <div className="field">
+                                <label htmlFor="invite-title">Vəzifələr (istəyə görə)</label>
+                                <JobTitlePicker id="invite-title" options={knownTitles} value={inviteJobTitles} onChange={setInviteJobTitles} disabled={sending} />
+                            </div>}
+                        </div>
+                        {inviteError && <div className="error-box">{inviteError}</div>}
+                        <button className="btn" type="submit" disabled={sending}>{sending ? 'Göndərilir...' : 'Dəvət göndər'}</button>
+                    </div>
                 </form>
             )}
 
-            <div className="section-bar"><h3>Aktiv üzvlər ({active.length})</h3></div>
-            <div className="member-grid">{active.map(m => memberCard(m, 'active'))}</div>
+            <div className="section-bar team-section-bar">
+                <h3>Aktiv üzvlər ({active.length})</h3>
+                <button
+                    className="team-section-toggle"
+                    type="button"
+                    aria-expanded={!activeCollapsed}
+                    aria-controls={`active-members-${workspaceId}`}
+                    onClick={() => setActiveCollapsed(value => !value)}
+                >
+                    <span>Aktiv üzvlər ({active.length})</span>
+                    <i className={`fa-solid ${activeCollapsed ? 'fa-chevron-down' : 'fa-chevron-up'}`} aria-hidden="true"></i>
+                </button>
+            </div>
+            <div id={`active-members-${workspaceId}`} className={`team-section-content${activeCollapsed ? ' is-collapsed' : ''}`}>
+                <div className="member-grid">{active.map(m => memberCard(m, 'active'))}</div>
+            </div>
 
             {canManageRoster && (
                 <>
