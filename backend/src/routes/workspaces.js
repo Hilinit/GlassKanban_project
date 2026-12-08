@@ -72,7 +72,9 @@ function optionalDate(value, label) {
 // GET /api/workspaces  -> mənim workspace-lərim + içindəki board-lar
 router.get('/', async (req, res) => {
     const workspaces = await query(
-        `SELECT w.id, w.name, w.icon, w.icon_image, w.description, w.goal, w.category, w.start_date, w.end_date,
+        `SELECT w.id, w.name, w.icon, w.icon_image, w.description, w.goal, w.category,
+                to_char(w.start_date, 'YYYY-MM-DD') AS start_date,
+                to_char(w.end_date, 'YYYY-MM-DD') AS end_date,
                 w.owner_id, m.role, m.job_title, m.job_titles, m.permissions AS my_permissions,
                 (SELECT COUNT(*) FROM workspace_members WHERE workspace_id = w.id AND status = 'active')::int AS member_count
          FROM workspaces w
@@ -84,15 +86,21 @@ router.get('/', async (req, res) => {
     const ids = workspaces.map(w => w.id)
     const boards = ids.length
         ? await query(
-            `SELECT b.id, b.workspace_id, b.title,
+            `SELECT b.id, b.workspace_id, b.title, b.position, b.duration_workdays,
+                    to_char(b.start_date, 'YYYY-MM-DD') AS start_date,
                     to_char(b.due_date, 'YYYY-MM-DD') AS due_date,
+                    to_char(b.created_at::date, 'YYYY-MM-DD') AS created_date,
+                    ARRAY(SELECT dependency.depends_on_board_id
+                          FROM board_dependencies dependency
+                          WHERE dependency.board_id = b.id
+                          ORDER BY dependency.depends_on_board_id) AS depends_on_board_ids,
                     (SELECT COUNT(*)::int FROM board_members bm_count WHERE bm_count.board_id = b.id) AS member_count,
                     (wm.role = 'owner' OR bm.user_id IS NOT NULL) AS can_open
              FROM boards b
              JOIN workspace_members wm ON wm.workspace_id = b.workspace_id AND wm.user_id = $2 AND wm.status = 'active'
              LEFT JOIN board_members bm ON bm.board_id = b.id AND bm.user_id = $2
              WHERE b.workspace_id = ANY($1)
-             ORDER BY b.id`,
+             ORDER BY b.position, b.id`,
             [ids, req.user.id]
         )
         : []
@@ -122,15 +130,21 @@ router.get('/:id', async (req, res) => {
 
     const { my_permissions, ...workspace } = rows[0]
     const boards = await query(
-        `SELECT b.id, b.workspace_id, b.title,
+        `SELECT b.id, b.workspace_id, b.title, b.position, b.duration_workdays,
+                to_char(b.start_date, 'YYYY-MM-DD') AS start_date,
                 to_char(b.due_date, 'YYYY-MM-DD') AS due_date,
+                to_char(b.created_at::date, 'YYYY-MM-DD') AS created_date,
+                ARRAY(SELECT dependency.depends_on_board_id
+                      FROM board_dependencies dependency
+                      WHERE dependency.board_id = b.id
+                      ORDER BY dependency.depends_on_board_id) AS depends_on_board_ids,
                 (SELECT COUNT(*)::int FROM board_members bm_count WHERE bm_count.board_id = b.id) AS member_count,
                 (wm.role = 'owner' OR bm.user_id IS NOT NULL) AS can_open
          FROM boards b
          JOIN workspace_members wm ON wm.workspace_id = b.workspace_id AND wm.user_id = $2 AND wm.status = 'active'
          LEFT JOIN board_members bm ON bm.board_id = b.id AND bm.user_id = $2
          WHERE b.workspace_id = $1
-         ORDER BY b.id`,
+         ORDER BY b.position, b.id`,
         [req.params.id, req.user.id]
     )
     res.json({ workspace: { ...workspace, permissions: effectivePermissions(workspace.role, my_permissions), boards } })
@@ -156,9 +170,14 @@ router.get('/:id/gantt', async (req, res) => {
     if (workspaces.length === 0) return res.status(404).json({ error: 'Workspace tapılmadı' })
 
     const boards = await query(
-        `SELECT b.id, b.title,
+        `SELECT b.id, b.title, b.position, b.duration_workdays,
+                to_char(b.start_date, 'YYYY-MM-DD') AS start_date,
                 to_char(b.due_date, 'YYYY-MM-DD') AS due_date,
                 to_char(b.created_at::date, 'YYYY-MM-DD') AS created_date,
+                ARRAY(SELECT dependency.depends_on_board_id
+                      FROM board_dependencies dependency
+                      WHERE dependency.board_id = b.id
+                      ORDER BY dependency.depends_on_board_id) AS depends_on_board_ids,
                 (SELECT COUNT(*)
                  FROM tasks t
                  JOIN columns c ON c.id = t.column_id
@@ -175,7 +194,7 @@ router.get('/:id/gantt', async (req, res) => {
              AND wm.user_id = $2 AND wm.status = 'active'
          LEFT JOIN board_members bm ON bm.board_id = b.id AND bm.user_id = $2
          WHERE b.workspace_id = $1
-         ORDER BY b.id`,
+         ORDER BY b.position, b.id`,
         [req.params.id, req.user.id]
     )
 
@@ -730,7 +749,7 @@ router.get('/:id/members/:userId/profile', async (req, res) => {
 
 // ---------------------------------------------------------------- Board yaratmaq
 
-// POST /api/workspaces/:id/boards  { title, due_date }
+// POST /api/workspaces/:id/boards  { title, start_date, due_date, duration_workdays, depends_on_board_ids }
 router.post('/:id/boards', async (req, res) => {
     const membership = await getMembership(req.params.id, req.user.id)
     if (!membership) return res.status(404).json({ error: 'Workspace tapılmadı' })
@@ -740,25 +759,70 @@ router.post('/:id/boards', async (req, res) => {
     const title = typeof body.title === 'string' ? body.title.trim() : ''
     if (!title) return res.status(400).json({ error: 'Board adı tələb olunur' })
     if (title.length > 100) return res.status(400).json({ error: 'Board adı maksimum 100 simvol ola bilər' })
-    const dueDate = typeof body.due_date === 'string' ? body.due_date : ''
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
-        return res.status(400).json({ error: 'Lövhənin son tarixi tələb olunur və düzgün formatda olmalıdır' })
+    const startDate = optionalDate(body.start_date, 'Lövhənin başlama tarixi')
+    const dueDate = optionalDate(body.due_date, 'Lövhənin son tarixi')
+    if (startDate.error || dueDate.error) {
+        return res.status(400).json({ error: startDate.error || dueDate.error })
     }
-    const parsedDueDate = new Date(`${dueDate}T00:00:00.000Z`)
-    if (Number.isNaN(parsedDueDate.getTime()) || parsedDueDate.toISOString().slice(0, 10) !== dueDate) {
-        return res.status(400).json({ error: 'Lövhənin son tarixi düzgün tarix olmalıdır' })
+    if (!startDate.value || !dueDate.value || dueDate.value <= startDate.value) {
+        return res.status(400).json({ error: 'Lövhənin son tarixi başlama tarixindən sonra olmalıdır' })
     }
 
-    const board = await transaction(async (client) => {
+    const durationWorkdays = body.duration_workdays
+    if (!Number.isSafeInteger(durationWorkdays) || durationWorkdays < 1 || durationWorkdays > 10000) {
+        return res.status(400).json({ error: 'Lövhənin iş günü müddəti düzgün deyil' })
+    }
+    const dependsOnBoardIds = body.depends_on_board_ids
+    if (!Array.isArray(dependsOnBoardIds) || dependsOnBoardIds.some(
+        boardId => !Number.isSafeInteger(boardId) || boardId < 1
+    )) {
+        return res.status(400).json({ error: 'Əvvəlki lövhələrin siyahısı düzgün deyil' })
+    }
+    if (new Set(dependsOnBoardIds).size !== dependsOnBoardIds.length) {
+        return res.status(400).json({ error: 'Əvvəlki lövhələr siyahısında təkrar element var' })
+    }
+
+    const result = await transaction(async (client) => {
+        await client.query('SELECT id FROM workspaces WHERE id = $1 FOR UPDATE', [req.params.id])
+        const existingBoards = await client.query(
+            `SELECT id, to_char(due_date, 'YYYY-MM-DD') AS due_date
+             FROM boards WHERE workspace_id = $1 ORDER BY position, id`,
+            [req.params.id]
+        )
+        const existingById = new Map(existingBoards.rows.map(board => [board.id, board]))
+        const effectivePredecessors = dependsOnBoardIds.length
+            ? dependsOnBoardIds
+            : (existingBoards.rows.length ? [existingBoards.rows[existingBoards.rows.length - 1].id] : [])
+        for (const boardId of effectivePredecessors) {
+            const predecessor = existingById.get(boardId)
+            if (!predecessor) {
+                return { status: 400, error: 'Əvvəlki lövhələr bu iş sahəsinə aid olmalıdır' }
+            }
+            if (!predecessor.due_date || predecessor.due_date > startDate.value) {
+                return { status: 400, error: 'Lövhə əvvəlki lövhələr bitdikdən sonra başlamalıdır' }
+            }
+        }
+
+        const nextPosition = await client.query(
+            'SELECT COALESCE(MAX(position), -1) + 1 AS position FROM boards WHERE workspace_id = $1',
+            [req.params.id]
+        )
         const created = await client.query(
-            `INSERT INTO boards (workspace_id, title, due_date)
-             VALUES ($1, $2, $3::date)
-             RETURNING id, workspace_id, title,
+            `INSERT INTO boards (workspace_id, title, start_date, due_date, duration_workdays, position)
+             VALUES ($1, $2, $3::date, $4::date, $5, $6)
+             RETURNING id, workspace_id, title, position, duration_workdays,
+                       to_char(start_date, 'YYYY-MM-DD') AS start_date,
                        to_char(due_date, 'YYYY-MM-DD') AS due_date,
                        to_char(created_at::date, 'YYYY-MM-DD') AS created_date`,
-            [req.params.id, title, dueDate]
+            [req.params.id, title, startDate.value, dueDate.value, durationWorkdays, nextPosition.rows[0].position]
         )
         const boardId = created.rows[0].id
+        for (const predecessorId of dependsOnBoardIds) {
+            await client.query(
+                'INSERT INTO board_dependencies (board_id, depends_on_board_id) VALUES ($1, $2)',
+                [boardId, predecessorId]
+            )
+        }
 
         // Əvvəlki GlassKanban-dakı kimi 3 standart sütun
         const defaultColumns = ['Gözləmədə', 'İcra olunur', 'Tamamlandı']
@@ -768,10 +832,165 @@ router.post('/:id/boards', async (req, res) => {
                 [boardId, defaultColumns[i], i]
             )
         }
-        return created.rows[0]
+        return { board: created.rows[0] }
     })
 
-    res.status(201).json({ board })
+    if (result.error) return res.status(result.status).json({ error: result.error })
+    res.status(201).json(result)
+})
+
+// PATCH /api/workspaces/:id/boards/schedule
+// { boards: [{ id, title, start_date, due_date, duration_workdays, depends_on_board_ids }] }
+router.patch('/:id/boards/schedule', async (req, res) => {
+    const membership = await getMembership(req.params.id, req.user.id)
+    if (!membership) return res.status(404).json({ error: 'Workspace tapılmadı' })
+    if (membership.role !== 'owner') return forbid(res)
+
+    const inputBoards = req.body && req.body.boards
+    if (!Array.isArray(inputBoards)) {
+        return res.status(400).json({ error: 'Lövhələrin planı düzgün göndərilməyib' })
+    }
+
+    const boards = []
+    for (const input of inputBoards) {
+        if (!input || !Number.isSafeInteger(input.id) || input.id < 1) {
+            return res.status(400).json({ error: 'Lövhə identifikatoru düzgün deyil' })
+        }
+        const title = typeof input.title === 'string' ? input.title.trim() : ''
+        if (!title || title.length > 100) {
+            return res.status(400).json({ error: 'Lövhə adı boş ola bilməz və maksimum 100 simvol olmalıdır' })
+        }
+        const startDate = optionalDate(input.start_date, 'Lövhənin başlama tarixi')
+        const dueDate = optionalDate(input.due_date, 'Lövhənin son tarixi')
+        if (startDate.error || dueDate.error || !startDate.value || !dueDate.value) {
+            return res.status(400).json({
+                error: startDate.error || dueDate.error || 'Lövhənin başlama və son tarixi tələb olunur'
+            })
+        }
+        if (dueDate.value <= startDate.value) {
+            return res.status(400).json({ error: 'Lövhənin son tarixi başlama tarixindən sonra olmalıdır' })
+        }
+        if (!Number.isSafeInteger(input.duration_workdays) || input.duration_workdays < 1 || input.duration_workdays > 10000) {
+            return res.status(400).json({ error: 'Lövhənin iş günü müddəti düzgün deyil' })
+        }
+        if (!Array.isArray(input.depends_on_board_ids) || input.depends_on_board_ids.some(
+            boardId => !Number.isSafeInteger(boardId) || boardId < 1
+        )) {
+            return res.status(400).json({ error: 'Əvvəlki lövhələrin siyahısı düzgün deyil' })
+        }
+        if (new Set(input.depends_on_board_ids).size !== input.depends_on_board_ids.length) {
+            return res.status(400).json({ error: 'Əvvəlki lövhələr siyahısında təkrar element var' })
+        }
+        boards.push({
+            id: input.id,
+            title,
+            start_date: startDate.value,
+            due_date: dueDate.value,
+            duration_workdays: input.duration_workdays,
+            depends_on_board_ids: input.depends_on_board_ids
+        })
+    }
+
+    if (new Set(boards.map(board => board.id)).size !== boards.length) {
+        return res.status(400).json({ error: 'Lövhə siyahısında təkrar element var' })
+    }
+
+    const result = await transaction(async (client) => {
+        await client.query('SELECT id FROM workspaces WHERE id = $1 FOR UPDATE', [req.params.id])
+        const existing = await client.query(
+            'SELECT id FROM boards WHERE workspace_id = $1 ORDER BY position, id FOR UPDATE',
+            [req.params.id]
+        )
+        const requestedIds = new Set(boards.map(board => board.id))
+        if (existing.rows.length !== boards.length || existing.rows.some(board => !requestedIds.has(board.id))) {
+            return { status: 409, error: 'Lövhələrin siyahısı dəyişib. Səhifəni yeniləyin.' }
+        }
+
+        const boardsById = new Map(boards.map(board => [board.id, board]))
+        const positionById = new Map(boards.map((board, index) => [board.id, index]))
+        function getPredecessorIds(board) {
+            if (board.depends_on_board_ids.length) return board.depends_on_board_ids
+            const position = positionById.get(board.id)
+            return position > 0 ? [boards[position - 1].id] : []
+        }
+
+        for (const board of boards) {
+            for (const predecessorId of getPredecessorIds(board)) {
+                const predecessor = boardsById.get(predecessorId)
+                if (!predecessor || predecessorId === board.id) {
+                    return { status: 400, error: 'Asılılıq yalnız eyni iş sahəsindəki başqa lövhəyə verilə bilər' }
+                }
+                if (predecessor.due_date > board.start_date) {
+                    return { status: 400, error: 'Lövhə bütün əvvəlki lövhələr bitdikdən sonra başlamalıdır' }
+                }
+            }
+        }
+
+        const visitState = new Map()
+        function visit(boardId) {
+            const state = visitState.get(boardId)
+            if (state === 1) return false
+            if (state === 2) return true
+            visitState.set(boardId, 1)
+            const board = boardsById.get(boardId)
+            for (const predecessorId of getPredecessorIds(board)) {
+                if (!visit(predecessorId)) return false
+            }
+            visitState.set(boardId, 2)
+            return true
+        }
+        if (boards.some(board => !visit(board.id))) {
+            return { status: 400, error: 'Lövhələr arasında dövrü asılılıq yaratmaq olmaz' }
+        }
+
+        if (boards.length > 0) {
+            const taskDeadlines = await client.query(
+                `SELECT c.board_id, to_char(MAX(t.due_date), 'YYYY-MM-DD') AS latest_due_date
+                 FROM tasks t
+                 JOIN columns c ON c.id = t.column_id
+                 WHERE c.board_id = ANY($1::int[]) AND t.deleted_at IS NULL AND t.due_date IS NOT NULL
+                 GROUP BY c.board_id`,
+                [boards.map(board => board.id)]
+            )
+            const conflict = taskDeadlines.rows.find(
+                task => task.latest_due_date > boardsById.get(task.board_id).due_date
+            )
+            if (conflict) {
+                return {
+                    status: 400,
+                    error: 'Lövhənin son tarixi onun tapşırıqlarının son tarixindən əvvəl ola bilməz'
+                }
+            }
+        }
+
+        const existingIds = existing.rows.map(board => board.id)
+        if (existingIds.length > 0) {
+            await client.query('DELETE FROM board_dependencies WHERE board_id = ANY($1::int[])', [existingIds])
+        }
+        for (let position = 0; position < boards.length; position++) {
+            const board = boards[position]
+            await client.query(
+                `UPDATE boards
+                 SET position = $3, title = $4, start_date = $5::date, due_date = $6::date,
+                     duration_workdays = $7
+                 WHERE id = $1 AND workspace_id = $2`,
+                [
+                    board.id, req.params.id, position, board.title,
+                    board.start_date, board.due_date, board.duration_workdays
+                ]
+            )
+            for (const predecessorId of board.depends_on_board_ids) {
+                await client.query(
+                    'INSERT INTO board_dependencies (board_id, depends_on_board_id) VALUES ($1, $2)',
+                    [board.id, predecessorId]
+                )
+            }
+        }
+        return { ok: true }
+    })
+
+    if (result.error) return res.status(result.status).json({ error: result.error })
+    res.json({ ok: true })
 })
 
 module.exports = router

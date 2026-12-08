@@ -9,6 +9,7 @@ import Header from '@/components/Header'
 import LoadingScreen from '@/components/LoadingScreen'
 import WorkspaceNav from '@/components/WorkspaceNav'
 import { formatDate } from '@/lib/format'
+import { formatWorkingPeriod } from '@/lib/workdays'
 
 function formFromWorkspace(workspace) {
     return {
@@ -100,6 +101,10 @@ export default function WorkspaceAboutPage() {
             setSaving(false)
         }
     }
+
+    const periodSummary = form
+        ? formatWorkingPeriod(form.start_date, form.end_date)
+        : ''
 
     if (!user) return <LoadingScreen />
 
@@ -217,6 +222,11 @@ export default function WorkspaceAboutPage() {
                                         />
                                     </div>
                                 </div>
+                                <p className="hint">
+                                    {periodSummary
+                                        ? `Planlaşdırılan müddət: ${periodSummary}`
+                                        : 'Müddəti görmək üçün başlama və bitmə tarixlərini daxil et.'}
+                                </p>
                                 <div className="project-about-actions">
                                     <p className="hint">Dəyişikliklər iş sahəsinin üzvlərinin hamısına görünəcək.</p>
                                     <div className="inline-actions">
@@ -237,6 +247,7 @@ export default function WorkspaceAboutPage() {
                                 <dt>Layihənin məqsədi</dt><dd>{workspace.goal || 'Daxil edilməyib'}</dd>
                                 <dt>Başlama tarixi</dt><dd>{workspace.start_date ? formatDate(workspace.start_date) : 'Daxil edilməyib'}</dd>
                                 <dt>Bitmə tarixi</dt><dd>{workspace.end_date ? formatDate(workspace.end_date) : 'Daxil edilməyib'}</dd>
+                                <dt>Planlaşdırılan müddət</dt><dd>{periodSummary || 'Daxil edilməyib'}</dd>
                             </dl>
                         )}
                     </section>

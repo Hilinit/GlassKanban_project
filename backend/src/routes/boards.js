@@ -143,7 +143,7 @@ router.delete('/:id/members/:userId', async (req, res) => {
     res.json({ ok: true })
 })
 
-// PATCH /api/boards/:id  { title?, due_date? }
+// PATCH /api/boards/:id  { title? } (tarixlər workspace planı ilə yenilənir)
 router.patch('/:id', async (req, res) => {
     const board = await getBoardForUser(req.params.id, req.user.id)
     if (!board) return res.status(404).json({ error: 'Board tapılmadı' })
@@ -152,48 +152,20 @@ router.patch('/:id', async (req, res) => {
     const body = req.body || {}
     const has = key => Object.prototype.hasOwnProperty.call(body, key)
     if (!has('title') && !has('due_date')) return res.status(400).json({ error: 'Dəyişiklik göndərilməyib' })
+    if (has('due_date')) {
+        return res.status(400).json({
+            error: 'Lövhə tarixlərini iş sahəsinin planından dəyiş ki, asılı lövhələr də yenilənsin'
+        })
+    }
 
-    const title = has('title') ? (typeof body.title === 'string' ? body.title.trim() : '') : board.title
+    const title = typeof body.title === 'string' ? body.title.trim() : ''
     if (!title) return res.status(400).json({ error: 'Board adı boş ola bilməz' })
     if (title.length > 100) return res.status(400).json({ error: 'Board adı maksimum 100 simvol ola bilər' })
 
-    let dueDate = board.due_date
-    if (has('due_date')) {
-        dueDate = body.due_date
-        if (dueDate === null || dueDate === '') {
-            dueDate = null
-        } else if (typeof dueDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
-            return res.status(400).json({ error: 'Deadline düzgün tarix formatında olmalıdır' })
-        } else {
-            const parsedDate = new Date(`${dueDate}T00:00:00.000Z`)
-            if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== dueDate) {
-                return res.status(400).json({ error: 'Deadline düzgün tarix olmalıdır' })
-            }
-        }
-    }
-    if (typeof dueDate === 'string' || dueDate instanceof Date) {
-        const normalizedDueDate = dueDate instanceof Date
-            ? dueDate.toISOString().slice(0, 10)
-            : dueDate
-        const taskRows = await query(
-            `SELECT to_char(t.due_date, 'YYYY-MM-DD') AS due_date
-             FROM tasks t
-             JOIN columns c ON c.id = t.column_id
-             WHERE c.board_id = $1 AND t.deleted_at IS NULL AND t.due_date IS NOT NULL
-             ORDER BY t.due_date DESC
-             LIMIT 1`,
-            [board.id]
-        )
-        if (taskRows[0]?.due_date && taskRows[0].due_date > normalizedDueDate) {
-            return res.status(400).json({
-                error: `Lövhənin son tarixi mövcud tapşırığın son tarixini (${taskRows[0].due_date}) keçməz şəkildə təyin edilə bilməz`
-            })
-        }
-    }
     const rows = await query(
-        `UPDATE boards SET title = $1, due_date = $2 WHERE id = $3
+        `UPDATE boards SET title = $1 WHERE id = $2
          RETURNING id, workspace_id, title, to_char(due_date, 'YYYY-MM-DD') AS due_date`,
-        [title, dueDate, board.id]
+        [title, board.id]
     )
     res.json({ board: rows[0] })
 })

@@ -31,7 +31,17 @@ CREATE TABLE IF NOT EXISTS boards (
     workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
     title        VARCHAR(100) NOT NULL,
     due_date     DATE,
+    start_date   DATE,
+    duration_workdays INTEGER CHECK (duration_workdays IS NULL OR duration_workdays BETWEEN 1 AND 10000),
+    position     INTEGER NOT NULL DEFAULT 0,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS board_dependencies (
+    board_id INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    depends_on_board_id INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    PRIMARY KEY (board_id, depends_on_board_id),
+    CHECK (board_id <> depends_on_board_id)
 );
 
 CREATE TABLE IF NOT EXISTS columns (

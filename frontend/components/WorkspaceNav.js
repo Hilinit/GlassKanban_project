@@ -1,7 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { ROLE_LABELS } from '@/lib/permissions'
-import { formatDate } from '@/lib/format'
+import { formatDateLong } from '@/lib/format'
 import { formatJobTitles } from '@/lib/jobTitles'
 import WorkspaceIcon from '@/components/WorkspaceIcon'
 
@@ -30,8 +30,8 @@ export default function WorkspaceNav({ workspace, tab }) {
                     <div className="ws-project-details">
                         <div className="ws-meta">
                             {workspace.category && <span className="meta-chip"><i className="fa-solid fa-tag"></i> {workspace.category}</span>}
-                            {workspace.start_date && <span className="meta-chip"><i className="fa-regular fa-calendar"></i> Başlayır: {formatDate(workspace.start_date)}</span>}
-                            {workspace.end_date && <span className="meta-chip"><i className="fa-regular fa-calendar-check"></i> Bitir: {formatDate(workspace.end_date)}</span>}
+                            {workspace.start_date && <span className="meta-chip"><i className="fa-regular fa-calendar"></i> Başlayır: {formatDateLong(workspace.start_date)}</span>}
+                            {workspace.end_date && <span className="meta-chip"><i className="fa-regular fa-calendar-check"></i> Bitir: {formatDateLong(workspace.end_date)}</span>}
                         </div>
                     </div>
                 )}

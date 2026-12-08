@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '@/lib/api'
 import { useRequireAuth } from '@/lib/auth'
 import { resizeImage } from '@/lib/image'
+import { calculateEndDateFromWorkdays, formatWorkdayEstimate, MAX_WORKDAY_DURATION } from '@/lib/workdays'
 import { useUI } from '@/components/UIProvider'
 import Header from '@/components/Header'
 import LoadingScreen from '@/components/LoadingScreen'
@@ -54,6 +55,7 @@ export default function HomePage() {
     const workspaceIconInput = useRef(null)
     const [workspaces, setWorkspaces] = useState(null)
     const [workspaceForm, setWorkspaceForm] = useState(EMPTY_WORKSPACE_FORM)
+    const [workdayDuration, setWorkdayDuration] = useState('')
     const [loadError, setLoadError] = useState('')
     const [creating, setCreating] = useState(false)
     const [createModalOpen, setCreateModalOpen] = useState(false)
@@ -99,10 +101,20 @@ export default function HomePage() {
         return () => window.removeEventListener('gk-workspaces-changed', loadWorkspaces)
     }, [user, loadWorkspaces])
 
+    const workdayEstimate = formatWorkdayEstimate(workspaceForm.start_date, workdayDuration)
+
     async function createWorkspace(e) {
         e.preventDefault()
         const name = workspaceForm.name.trim()
         if (!name || creating) return
+
+        const calculatedEndDate = workdayDuration
+            ? calculateEndDateFromWorkdays(workspaceForm.start_date, workdayDuration)
+            : workspaceForm.end_date
+        if (workdayDuration && !calculatedEndDate) {
+            toast('İş günlərinin sayını hesablamaq üçün başlama tarixini və düzgün müddəti daxil et', 'error')
+            return
+        }
 
         setCreating(true)
         try {
@@ -115,10 +127,11 @@ export default function HomePage() {
                     goal: workspaceForm.goal.trim(),
                     category: workspaceForm.category.trim(),
                     start_date: workspaceForm.start_date || null,
-                    end_date: workspaceForm.end_date || null
+                    end_date: calculatedEndDate || null
                 }
             })
             setWorkspaceForm(EMPTY_WORKSPACE_FORM)
+            setWorkdayDuration('')
             setCreateModalOpen(false)
             await loadWorkspaces()
             toast('İş sahəsi yaradıldı', 'success')
@@ -267,9 +280,40 @@ export default function HomePage() {
                                     className="input"
                                     type="date"
                                     value={workspaceForm.start_date}
-                                    max={workspaceForm.end_date || undefined}
-                                    onChange={e => setWorkspaceForm({ ...workspaceForm, start_date: e.target.value })}
+                                    max={!workdayDuration ? workspaceForm.end_date || undefined : undefined}
+                                    onChange={e => {
+                                        const startDate = e.target.value
+                                        setWorkspaceForm(current => ({
+                                            ...current,
+                                            start_date: startDate,
+                                            end_date: workdayDuration
+                                                ? calculateEndDateFromWorkdays(startDate, workdayDuration)
+                                                : current.end_date
+                                        }))
+                                    }}
                                 />
+                            </div>
+                            <div className="field">
+                                <label htmlFor="workspace-workday-duration">Müddət (iş günü)</label>
+                                <input
+                                    id="workspace-workday-duration"
+                                    className="input"
+                                    type="number"
+                                    min="1"
+                                    max={MAX_WORKDAY_DURATION}
+                                    step="1"
+                                    value={workdayDuration}
+                                    onChange={e => {
+                                        const value = e.target.value
+                                        setWorkdayDuration(value)
+                                        setWorkspaceForm(current => ({
+                                            ...current,
+                                            end_date: calculateEndDateFromWorkdays(current.start_date, value)
+                                        }))
+                                    }}
+                                    placeholder="Məs: 65"
+                                />
+                                {workdayEstimate && <p className="hint">{workdayEstimate}</p>}
                             </div>
                             <div className="field">
                                 <label htmlFor="workspace-end-date">Bitmə tarixi</label>
@@ -279,10 +323,15 @@ export default function HomePage() {
                                     type="date"
                                     value={workspaceForm.end_date}
                                     min={workspaceForm.start_date || undefined}
-                                    onChange={e => setWorkspaceForm({ ...workspaceForm, end_date: e.target.value })}
+                                    readOnly={Boolean(workdayDuration)}
+                                    onChange={e => {
+                                        setWorkdayDuration('')
+                                        setWorkspaceForm(current => ({ ...current, end_date: e.target.value }))
+                                    }}
                                 />
                             </div>
                         </div>
+                        <p className="hint">Daxil etdiyin iş günü sayı dəyişmir; şənbə, bazar, rəsmi bayramlar və onlara görə köçürülən istirahət günləri son tarixə əlavə edilərək hesablanır. Ay ekvivalenti də bu tam təqvim müddətinə əsaslanır. Ramazan və Qurban tarixləri hicri təqvimlə hesablanır.</p>
                         <div className="modal-actions">
                             <button
                                 className="btn-cancel"

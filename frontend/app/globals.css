@@ -348,7 +348,14 @@ textarea.input { resize: vertical; min-height: 60px; }
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 .board-tile-icon i { font-size: 24px; }
-.board-menu-wrap { position: relative; }
+.board-menu-wrap { position: relative; display: flex; align-items: center; gap: 4px; }
+.board-drag-handle {
+    width: 34px; height: 34px; border: 1px solid transparent; border-radius: 11px;
+    color: var(--text-muted); background: transparent; cursor: grab; transition: all 0.18s ease;
+}
+.board-drag-handle:hover { color: #fff; background: rgba(255, 255, 255, 0.09); border-color: var(--border); }
+.board-drag-handle:active { cursor: grabbing; }
+.board-drag-handle:disabled { cursor: wait; opacity: 0.55; }
 .board-menu-trigger {
     width: 34px; height: 34px; border: 1px solid transparent; border-radius: 11px;
     color: var(--text-muted); background: transparent; cursor: pointer; transition: all 0.18s ease;
@@ -391,6 +398,34 @@ textarea.input { resize: vertical; min-height: 60px; }
 .board-edit-form { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 9px; padding: 15px 20px 16px; }
 .board-edit-field { display: flex; flex-direction: column; gap: 5px; color: var(--text-muted); font-size: 11px; }
 .board-edit-field .input { padding: 9px 10px; font-size: 13px; }
+.board-dependency-picker { width: 100%; min-width: 0; }
+.board-dependency-picker .job-title-picker-trigger { min-height: 36px; padding: 9px 10px; font-size: 12px; }
+.board-dependency-picker .job-title-picker-trigger[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
+.board-dependency-picker .job-title-picker-menu { right: auto; left: 0; }
+.board-dependency-picker .job-title-picker-option {
+    display: flex; align-items: center; gap: 9px; min-height: 32px; margin: 0; padding: 6px 8px;
+    border-radius: 7px; color: var(--text-main); font-size: 12px; line-height: 1.35; cursor: pointer;
+}
+.board-dependency-picker .job-title-picker-option:hover { background: rgba(255, 255, 255, 0.07); }
+.board-dependency-picker .job-title-picker-option span { flex: 1; min-width: 0; }
+.board-dependency-option { color: var(--text-main); }
+.board-dependency-option input {
+    appearance: none; -webkit-appearance: none; flex: 0 0 16px; width: 16px; height: 16px; margin: 0;
+    display: grid; place-content: center; border: 1px solid rgba(225, 231, 240, 0.34); border-radius: 5px;
+    background: rgba(14, 16, 22, 0.72); cursor: pointer; transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.board-dependency-option input:checked {
+    border-color: var(--accent-light); background: linear-gradient(145deg, var(--accent), #6257b5);
+    box-shadow: 0 0 10px rgba(117, 105, 200, 0.24);
+}
+.board-dependency-option input:checked::after {
+    content: ''; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+}
+.board-dependency-option input:focus-visible { outline: 2px solid var(--accent-light); outline-offset: 2px; }
+.board-dependency-option input:disabled { opacity: 0.55; cursor: not-allowed; }
+.board-dependency-empty { display: block; padding: 8px; color: var(--text-muted); font-size: 12px; }
+.board-tile:has(.board-dependency-picker[open]) { z-index: 130; overflow: visible; }
 .board-edit-actions { display: flex; gap: 8px; }
 .board-tile-add {
     min-height: 204px; align-items: center; justify-content: center; gap: 9px; padding: 20px;
@@ -1064,17 +1099,26 @@ textarea.input { resize: vertical; min-height: 60px; }
 .gantt-grid-line { position: absolute; top: 0; bottom: 0; border-left: 1px solid rgba(225, 231, 240, 0.08); }
 .gantt-bar { position: absolute; top: 10px; height: 12px; min-width: 5px; border-radius: 8px; }
 .gantt-bar-project { background: linear-gradient(90deg, #8276dd, #a99ff1); }
-.gantt-bar-board { background: linear-gradient(90deg, #4b9b80, #79c7a6); }
+.gantt-bar-board {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 18px;
+    top: 7px;
+    min-width: max-content;
+    padding: 0 8px;
+    background: linear-gradient(90deg, #4b9b80, #79c7a6);
+}
+.gantt-bar-duration {
+    color: #10251c;
+    font-size: 10px;
+    font-weight: 700;
+    white-space: nowrap;
+}
 .gantt-bar, .gantt-milestone { z-index: 1; }
 .gantt-milestone { position: absolute; top: 11px; width: 10px; height: 10px; transform: translateX(-50%) rotate(45deg); border-radius: 2px; }
 .gantt-milestone-task { background: #e2b45e; box-shadow: 0 0 0 3px rgba(226, 180, 94, 0.15); }
 .gantt-row-date { color: var(--text-muted); font-size: 11px; white-space: nowrap; }
-.gantt-deadline-form { position: relative; display: flex; align-items: center; gap: 6px; margin-top: 4px; }
-.gantt-deadline-form .input { width: 115px; padding: 5px 7px; font-size: 11px; }
-.gantt-deadline-form .gantt-date-picker { position: absolute; width: 1px; height: 1px; padding: 0; opacity: 0; pointer-events: none; }
-.gantt-date-picker-button { width: 28px; height: 28px; padding: 0; }
-.gantt-deadline-form .btn-small { padding: 5px 8px; }
-.gantt-reminder-hint { margin-top: 14px; }
 .board-duration-field { display: flex; flex-direction: column; gap: 5px; margin: 10px 0; color: var(--text-muted); font-size: 12px; }
 .board-duration-field .input { width: 110px; }
 .workspace-icon-lg { width: 56px; height: 56px; font-size: 24px; border-radius: 16px; flex-shrink: 0; }

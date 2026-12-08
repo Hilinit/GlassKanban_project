@@ -1,20 +1,53 @@
-// Tarix və mətn köməkçiləri (aylar Azərbaycan dilində)
-const MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'İyun', 'İyul', 'Avqust', 'Sentyabr', 'Oktyabr', 'Noyabr', 'Dekabr']
+// Tarix və mətn köməkçiləri
+const AZ_MONTH_NAMES = [
+    'yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun',
+    'iyul', 'avqust', 'sentyabr', 'oktyabr', 'noyabr', 'dekabr'
+]
 
-// '2026-12-01' -> '1 Dekabr 2026'
+// '2026-12-01' -> '01/12/2026'
 export function formatDate(dateString) {
     if (!dateString) return ''
     const [year, month, day] = String(dateString).slice(0, 10).split('-').map(Number)
     if (!year || month < 1 || month > 12 || day < 1 || day > 31) return String(dateString)
-    return `${day} ${MONTHS[month - 1]} ${year}`
+    return `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${String(year).padStart(4, '0')}`
 }
 
-// ISO vaxt -> '27 İyul 2026, 13:19'
+export function formatDateDot(dateString) {
+    return formatDate(dateString).replace(/\//g, '.')
+}
+
+function parseDateOnly(dateString) {
+    if (!dateString) return null
+    const [year, month, day] = String(dateString).slice(0, 10).split('-').map(Number)
+    if (!year || month < 1 || month > 12 || day < 1 || day > 31) return null
+
+    const date = new Date(Date.UTC(year, month - 1, day))
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null
+    return date
+}
+
+export function formatDateLong(dateString) {
+    const date = parseDateOnly(dateString)
+    if (!date) return dateString ? String(dateString) : ''
+    return `${date.getUTCDate()} ${AZ_MONTH_NAMES[date.getUTCMonth()]} ${date.getUTCFullYear()}`
+}
+
+export function formatMonthYear(dateString) {
+    const date = parseDateOnly(dateString)
+    if (!date) return dateString ? String(dateString) : ''
+    const month = AZ_MONTH_NAMES[date.getUTCMonth()]
+    return `${month.charAt(0).toLocaleUpperCase('az-AZ')}${month.slice(1)} ${date.getUTCFullYear()}`
+}
+
+// ISO vaxt -> '27/07/2026, 13:19'
 export function formatDateTime(isoString) {
     const d = new Date(isoString)
     const hh = String(d.getHours()).padStart(2, '0')
     const mm = String(d.getMinutes()).padStart(2, '0')
-    return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${hh}:${mm}`
+    const dd = String(d.getDate()).padStart(2, '0')
+    const month = String(d.getMonth() + 1).padStart(2, '0')
+    const year = String(d.getFullYear()).padStart(4, '0')
+    return `${dd}/${month}/${year}, ${hh}:${mm}`
 }
 
 // Bu gündən neçə gün qalıb? (mənfi = keçib)
